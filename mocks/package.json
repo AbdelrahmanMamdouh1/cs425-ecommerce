@@ -1,0 +1,12 @@
+{
+  "name": "mocks",
+  "version": "1.0.0",
+  "description": "Mock server for all internal contracts C1–C13 (no dependencies)",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test.mjs"
+  }
+}

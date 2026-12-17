@@ -1,0 +1,24 @@
+# requests.http — wishlist-service
+# Install the VS Code extension "REST Client" (by Huachao Mao), then click "Send Request" above a request.
+# Add one request for EVERY endpoint you build (and some that should fail: 400, 401, 403, 404).
+
+@baseUrl = http://localhost:4041
+@gateway = http://localhost:4000/api
+@internalKey = change-me-internal-key
+# Paste tokens from the login requests below:
+@token = paste-customer-access-token
+@adminToken = paste-admin-access-token
+
+### Health check (direct)
+GET {{baseUrl}}/health
+
+### Login as a customer through the gateway (register first in services/auth-service/requests.http)
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "Passw0rd!"
+}
+
+### ── STUDENT: add your requests below ──

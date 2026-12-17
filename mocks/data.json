@@ -1,0 +1,21 @@
+{
+  "products": [
+    { "id": "665e0a1b2c3d4e5f6a7b8c9d", "name": "Blue T-Shirt", "slug": "blue-t-shirt", "price": 249.99,
+      "images": ["https://picsum.photos/seed/blue-t-shirt/600"], "categoryId": "665d0f1e2a3b4c5d6e7f8091", "isActive": true },
+    { "id": "665e0a1b2c3d4e5f6a7b8c9e", "name": "Wireless Headphones", "slug": "wireless-headphones", "price": 1299.0,
+      "images": ["https://picsum.photos/seed/wireless-headphones/600"], "categoryId": "665d0f1e2a3b4c5d6e7f8093", "isActive": true },
+    { "id": "665e0a1b2c3d4e5f6a7b8c9f", "name": "Old Desk Lamp (discontinued)", "slug": "old-desk-lamp", "price": 199.5,
+      "images": ["https://picsum.photos/seed/old-desk-lamp/600"], "categoryId": "665d0f1e2a3b4c5d6e7f8094", "isActive": false }
+  ],
+  "cart": {
+    "items": [
+      { "productId": "665e0a1b2c3d4e5f6a7b8c9d", "name": "Blue T-Shirt", "price": 249.99, "quantity": 2 },
+      { "productId": "665e0a1b2c3d4e5f6a7b8c9e", "name": "Wireless Headphones", "price": 1299.0, "quantity": 1 }
+    ]
+  },
+  "shippingMethods": [
+    { "code": "STANDARD", "name": "Standard delivery", "price": 50, "etaDays": 5 },
+    { "code": "EXPRESS", "name": "Express delivery", "price": 120, "etaDays": 2 },
+    { "code": "PICKUP", "name": "Store pickup", "price": 0, "etaDays": 1 }
+  ]
+}

@@ -1,0 +1,30 @@
+# requests.http — auth-service (shared). Through the gateway: http://localhost:4000/api/auth/...
+@gateway = http://localhost:4000/api
+
+### Register a customer
+POST {{gateway}}/auth/register
+Content-Type: application/json
+
+{ "name": "Test User", "email": "test@example.com", "password": "Passw0rd!" }
+
+### Login as customer → copy accessToken
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "email": "test@example.com", "password": "Passw0rd!" }
+
+### Login as admin (ADMIN_EMAIL / ADMIN_PASSWORD from .env)
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@cs425shop.test", "password": "Admin12345" }
+
+### Who am I?
+GET {{gateway}}/auth/me
+Authorization: Bearer paste-token-here
+
+### expect 400 (weak password)
+POST {{gateway}}/auth/register
+Content-Type: application/json
+
+{ "name": "X", "email": "bad", "password": "123" }
