@@ -22,3 +22,60 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+
+# ══════════════ Orders: queries (Prompt 1) ══════════════
+@orderId = paste-an-order-id
+
+### Best sellers (public) — used by the ISR /best-sellers page
+GET {{baseUrl}}/orders/stats/top-products?limit=10
+
+### My orders (customer) / all orders (admin)
+GET {{baseUrl}}/orders?page=1&limit=20
+Authorization: Bearer {{token}}
+
+### Filter by status (the custom ParseOrderStatusPipe accepts lowercase)
+GET {{baseUrl}}/orders?status=pending_payment
+Authorization: Bearer {{token}}
+
+### expect 400 — unknown status
+GET {{baseUrl}}/orders?status=LOST
+Authorization: Bearer {{token}}
+
+### expect 401 — no token
+GET {{baseUrl}}/orders
+
+### Order details (owner or admin)
+GET {{baseUrl}}/orders/{{orderId}}
+Authorization: Bearer {{token}}
+
+### expect 404 — unknown order
+GET {{baseUrl}}/orders/000000000000000000000000
+Authorization: Bearer {{token}}
+
+### C8 — internal order summary (used by payment-service)
+GET {{baseUrl}}/internal/orders/{{orderId}}
+x-internal-api-key: {{internalKey}}
+
+### expect 401 — C8 without the internal key
+GET {{baseUrl}}/internal/orders/{{orderId}}
+
+### C9 — shipping-service marks the order SHIPPED (order must be PAID)
+PATCH {{baseUrl}}/internal/orders/{{orderId}}/status
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "status": "SHIPPED", "shipmentId": "6663d4e5f6a7b8c9d0e1f2a3" }
+
+### expect 409 — DELIVERED before SHIPPED (invalid transition)
+PATCH {{baseUrl}}/internal/orders/{{orderId}}/status
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "status": "DELIVERED" }
+
+### expect 400 — C9 only accepts SHIPPED or DELIVERED
+PATCH {{baseUrl}}/internal/orders/{{orderId}}/status
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "status": "PAID" }
