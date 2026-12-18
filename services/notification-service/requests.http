@@ -27,7 +27,7 @@ Content-Type: application/json
 # @userId = the "sub" field of your customer token (decode it at jwt.io)
 @userId = 665f1c2ab3d4e5f6a7b8c9d0
 
-### ─── Internal (contract C12) — called directly by other services, never through the gateway ───
+### ─── Contract tests (C12, internal) — called directly by other services, never through the gateway ───
 
 ### Create a notification for one user → 201 { "id": "..." }
 # @name created
