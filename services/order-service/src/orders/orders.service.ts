@@ -1,9 +1,23 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, isValidObjectId, Model } from 'mongoose';
+import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
 import { JwtPayload } from '../common/auth/jwt-payload.interface';
+import { CartClient } from './clients/cart.client';
+import { InventoryClient } from './clients/inventory.client';
+import { NotificationClient } from './clients/notification.client';
+import { ShippingClient } from './clients/shipping.client';
 import { canTransition, OrderStatus, PAID_OR_LATER } from './constants/order-status';
+import { CreateOrderDto } from './dto/create-order.dto';
 import { Order, OrderDocument } from './schemas/order.schema';
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+export const shortId = (id: string) => String(id).slice(-6).toUpperCase();
 
 export interface TopProduct {
   productId: string;
@@ -14,7 +28,115 @@ export interface TopProduct {
 
 @Injectable()
 export class OrdersService {
-  constructor(@InjectModel(Order.name) private readonly orderModel: Model<Order>) {}
+  private readonly logger = new Logger(OrdersService.name);
+
+  constructor(
+    @InjectModel(Order.name) private readonly orderModel: Model<Order>,
+    private readonly cart: CartClient,
+    private readonly inventory: InventoryClient,
+    private readonly shipping: ShippingClient,
+    private readonly notifications: NotificationClient,
+  ) {}
+
+  // ───────────── Checkout (POST /orders) ─────────────
+  // A SAGA: a sequence of calls to other services with a compensating action.
+  // There is no transaction across databases, so if a later step fails we undo the earlier one.
+  async checkout(user: JwtPayload, dto: CreateOrderDto): Promise<OrderDocument> {
+    // 1. Read the cart (C3).
+    const cart = await this.cart.getCart(user.sub);
+    if (!cart.items || cart.items.length === 0) {
+      throw new BadRequestException('Cart is empty');
+    }
+
+    // 2. Shipping fee from Shipping's public method list (C13). The client never sends prices.
+    const methods = await this.shipping.getMethods();
+    const method = methods.find((m) => m.code === dto.shippingMethod);
+    if (!method) throw new BadRequestException(`Unknown shipping method ${dto.shippingMethod}`);
+
+    const items = cart.items.map((i) => ({
+      productId: i.productId,
+      name: i.name,
+      price: i.price,
+      quantity: i.quantity,
+    }));
+    const subtotal = round2(items.reduce((sum, i) => sum + i.price * i.quantity, 0));
+    const shippingFee = round2(method.price);
+    const total = round2(subtotal + shippingFee);
+
+    // 3. Generate the id BEFORE saving so the stock reservation can reference it (C5).
+    //    A 409 (not enough stock) propagates to the user; nothing has been saved yet.
+    const orderId = new Types.ObjectId();
+    await this.inventory.reserve(
+      orderId.toHexString(),
+      items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+    );
+
+    // 4. Save the order. If saving fails -> COMPENSATE: release the reservation (C7), then fail (500).
+    let order: OrderDocument;
+    try {
+      order = await this.orderModel.create({
+        _id: orderId,
+        userId: user.sub,
+        items,
+        subtotal,
+        shippingFee,
+        total,
+        status: OrderStatus.PENDING_PAYMENT,
+        shippingAddress: dto.shippingAddress,
+        shippingMethod: dto.shippingMethod,
+        statusHistory: [{ status: OrderStatus.PENDING_PAYMENT, at: new Date(), note: 'Order created' }],
+      });
+    } catch (error) {
+      this.logger.error(`Saving order ${orderId.toHexString()} failed, releasing its stock`);
+      await this.inventory
+        .release(orderId.toHexString())
+        .catch((releaseError: Error) =>
+          this.logger.error(`Compensation (release ${orderId.toHexString()}) failed: ${releaseError.message}`),
+        );
+      throw error;
+    }
+
+    // 5. Clear the cart (C4). Not critical: the order is valid anyway, so only log a failure.
+    await this.cart
+      .clear(user.sub)
+      .catch((error: Error) => this.logger.warn(`Clearing the cart of ${user.sub} failed: ${error.message}`));
+
+    // 6. Notify (C12), fire-and-forget (NotificationClient never throws).
+    void this.notifications.notify({
+      userId: user.sub,
+      type: 'ORDER_CREATED',
+      title: 'Order placed',
+      message: `Your order #${shortId(order.id)} was created. Total: ${total.toFixed(2)} EGP.`,
+      link: `/orders/${order.id}`,
+    });
+
+    return order;
+  }
+
+  // ───────────── Cancel (PATCH /orders/:id/cancel) ─────────────
+  // Only unpaid orders. OrderOwnerGuard has already checked owner/admin.
+  async cancel(order: OrderDocument, by: JwtPayload): Promise<OrderDocument> {
+    if (order.status !== OrderStatus.PENDING_PAYMENT && order.status !== OrderStatus.PAYMENT_FAILED) {
+      throw new ConflictException(`Only unpaid orders can be cancelled (status is ${order.status})`);
+    }
+    // Stock is still reserved only while PENDING_PAYMENT (a failed payment already released it).
+    if (order.status === OrderStatus.PENDING_PAYMENT) {
+      await this.inventory.release(order.id as string);
+    }
+    const note = by.role === 'admin' && by.sub !== order.userId ? 'Cancelled by admin' : 'Cancelled by customer';
+    const saved = await this.transition(order, OrderStatus.CANCELLED, note);
+
+    void this.notifications.notify({
+      userId: order.userId,
+      type: 'ORDER_CANCELLED',
+      title: 'Order cancelled',
+      message: `Your order #${shortId(saved.id)} was cancelled.`,
+      link: `/orders/${saved.id}`,
+    });
+    return saved;
+  }
+
+  // ───────────── Queries ─────────────
 
   async findById(id: string): Promise<OrderDocument> {
     // An invalid id can't exist in the database: answer 404 instead of a Mongoose CastError (500).
