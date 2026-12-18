@@ -22,3 +22,132 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+
+# ═══════════════════════ Cart Service (Zain) ═══════════════════════
+# Product ids from mocks/data.json (or real Catalog ids on integration day)
+@productId = 665e0a1b2c3d4e5f6a7b8c9d
+@productId2 = 665e0a1b2c3d4e5f6a7b8c9e
+@inactiveProductId = 665e0a1b2c3d4e5f6a7b8c9f
+# @userId = the "sub" field of your customer token
+@userId = 665f1c2ab3d4e5f6a7b8c9d0
+
+### ─── Public (through the gateway) ───
+
+### My cart (empty cart if I have none — never 404)
+GET {{gateway}}/cart
+Authorization: Bearer {{token}}
+
+### Add a product → 201 with the cart (subtotal, itemCount)
+POST {{gateway}}/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": "{{productId}}", "quantity": 2 }
+
+### Add the same product again → its quantity increases (2 + 3 = 5)
+POST {{gateway}}/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": "{{productId}}", "quantity": 3 }
+
+### Add a second product (check subtotal with 2 products)
+POST {{gateway}}/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": "{{productId2}}", "quantity": 1 }
+
+### Set the quantity
+PATCH {{gateway}}/cart/items/{{productId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "quantity": 4 }
+
+### Remove an item
+DELETE {{gateway}}/cart/items/{{productId2}}
+Authorization: Bearer {{token}}
+
+### Empty my cart → 204
+DELETE {{gateway}}/cart
+Authorization: Bearer {{token}}
+
+### Popular products (public) → [{ productId, name, timesInCarts, totalQuantity }]
+GET {{gateway}}/cart/stats/popular?limit=5
+
+### expect 400 — quantity above 20 after the increase (run "add 2" + "add 3" first)
+POST {{gateway}}/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": "{{productId}}", "quantity": 20 }
+
+### expect 400 — inactive product ("Product is not available")
+POST {{gateway}}/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": "{{inactiveProductId}}", "quantity": 1 }
+
+### expect 404 — product not found in Catalog
+POST {{gateway}}/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": "000000000000000000000000", "quantity": 1 }
+
+### expect 400 — validation (productId not a MongoId, quantity 0)
+POST {{gateway}}/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": "abc", "quantity": 0 }
+
+### expect 400 — ParseQuantityPipe (quantity 0)
+PATCH {{gateway}}/cart/items/{{productId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "quantity": 0 }
+
+### expect 400 — ParseQuantityPipe (quantity "abc")
+PATCH {{gateway}}/cart/items/{{productId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "quantity": "abc" }
+
+### expect 404 — "Item not in cart"
+PATCH {{gateway}}/cart/items/000000000000000000000000
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "quantity": 2 }
+
+### expect 401 — no token
+GET {{gateway}}/cart
+
+### expect 502 — start the mock with MOCK_FAIL=catalog (or stop Catalog), then add a product
+POST {{gateway}}/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": "{{productId}}", "quantity": 1 }
+
+### ─── Contract tests (internal, called directly by Reham's Order service) ───
+
+### C3 — cart for checkout → 200 { userId, items:[{productId,name,price,quantity}], subtotal }
+GET {{baseUrl}}/internal/cart/{{userId}}
+x-internal-api-key: {{internalKey}}
+
+### C4 — clear after the order is created → 204
+DELETE {{baseUrl}}/internal/cart/{{userId}}
+x-internal-api-key: {{internalKey}}
+
+### expect 401 — no internal key
+GET {{baseUrl}}/internal/cart/{{userId}}
+
+### expect 404 — the gateway blocks /internal/ paths
+GET {{gateway}}/internal/cart/{{userId}}
+x-internal-api-key: {{internalKey}}
