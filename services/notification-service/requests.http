@@ -22,3 +22,102 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+
+# ═══════════════════════ Notification Service (Zain) ═══════════════════════
+# @userId = the "sub" field of your customer token (decode it at jwt.io)
+@userId = 665f1c2ab3d4e5f6a7b8c9d0
+
+### ─── Internal (contract C12) — called directly by other services, never through the gateway ───
+
+### Create a notification for one user → 201 { "id": "..." }
+# @name created
+POST {{baseUrl}}/internal/notifications
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{
+  "audience": "user",
+  "userId": "{{userId}}",
+  "type": "ORDER_PAID",
+  "title": "Payment received",
+  "message": "Your order #A1B2 has been paid.",
+  "link": "/orders/6660aa11b2c3d4e5f6a7b8c9"
+}
+
+### Create an admin notification → 201
+POST {{baseUrl}}/internal/notifications
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "audience": "admin", "type": "LOW_STOCK", "title": "Low stock: Blue T-Shirt", "message": "Only 3 left in stock." }
+
+### expect 401 — missing internal key
+POST {{baseUrl}}/internal/notifications
+Content-Type: application/json
+
+{ "audience": "admin", "type": "LOW_STOCK", "title": "Low stock", "message": "x" }
+
+### expect 400 — audience "user" without userId
+POST {{baseUrl}}/internal/notifications
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "audience": "user", "type": "ORDER_PAID", "title": "Payment received", "message": "Paid." }
+
+### expect 400 — unknown type, title too short, link not relative
+POST {{baseUrl}}/internal/notifications
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "audience": "user", "userId": "{{userId}}", "type": "HELLO", "title": "Hi", "message": "x", "link": "https://evil.com" }
+
+### expect 404 — the gateway blocks /internal/ paths
+POST {{gateway}}/internal/notifications
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{}
+
+### ─── Public (through the gateway) ───
+
+### Notification types (public, used by the SSG page) → 7 items
+GET {{gateway}}/notifications/types
+
+### My notifications (newest first)
+GET {{gateway}}/notifications?page=1&limit=20&unreadOnly=false
+Authorization: Bearer {{token}}
+
+### Only unread
+GET {{gateway}}/notifications?limit=1&unreadOnly=true
+Authorization: Bearer {{token}}
+
+### Unread count — the request the bell short-polls every 10 s
+GET {{gateway}}/notifications/unread-count
+Authorization: Bearer {{token}}
+
+### Admin: also sees audience=admin notifications
+GET {{gateway}}/notifications
+Authorization: Bearer {{adminToken}}
+
+### Mark one as read (uses the id from the "created" request above)
+PATCH {{gateway}}/notifications/{{created.response.body.id}}/read
+Authorization: Bearer {{token}}
+
+### Mark all as read → { "updated": n }
+PATCH {{gateway}}/notifications/read-all
+Authorization: Bearer {{token}}
+
+### expect 400 — invalid id (ParseObjectIdPipe)
+PATCH {{gateway}}/notifications/abc/read
+Authorization: Bearer {{token}}
+
+### expect 404 — not found / someone else's notification
+PATCH {{gateway}}/notifications/000000000000000000000000/read
+Authorization: Bearer {{token}}
+
+### expect 400 — limit above 50
+GET {{gateway}}/notifications?limit=100
+Authorization: Bearer {{token}}
+
+### expect 401 — no token
+GET {{gateway}}/notifications/unread-count
