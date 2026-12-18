@@ -442,8 +442,8 @@ cd services/payment-service && npm install && npm run start:dev   # http://local
 cd frontend && npm install && npm run dev                          # http://localhost:3000
 
 # unit tests
-cd services/order-service   && npm test    # 47 tests
-cd services/payment-service && npm test    # 27 tests
+cd services/order-service   && npm test    # 55 tests
+cd services/payment-service && npm test    # 32 tests
 
 # signed webhook for manual tests
 cd services/payment-service && npm run sign-webhook -- --order <orderId> --payment <paymentId>
