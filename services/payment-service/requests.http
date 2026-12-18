@@ -22,3 +22,71 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+
+# ══════════════ Payments (Prompt 3) ══════════════
+# ORDER_SERVICE_URL points at the mock (C8 returns a PENDING_PAYMENT order of MOCK_USER_ID, total 1918.98)
+# or at the real order-service (http://localhost:4020).
+@orderId = paste-an-order-id
+@paymentId = paste-a-payment-id
+
+### Payment methods (public) — used by the SSG /payment-methods page
+GET {{baseUrl}}/payments/methods
+
+### Create a payment for my order -> 201 (or 200 with the existing PENDING payment)
+POST {{baseUrl}}/payments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "orderId": "{{orderId}}" }
+
+### expect 400 — the client may NOT send an amount (the amount always comes from the order)
+POST {{baseUrl}}/payments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "orderId": "{{orderId}}", "amount": 1 }
+
+### expect 404 — unknown order
+POST {{baseUrl}}/payments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "orderId": "000000000000000000000000" }
+
+### expect 403 — admin is not the order's owner
+POST {{baseUrl}}/payments
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "orderId": "{{orderId}}" }
+
+### Payment status (owner or admin)
+GET {{baseUrl}}/payments/{{paymentId}}
+Authorization: Bearer {{token}}
+
+### Mock provider: pay -> SUCCEEDED and webhook payment.succeeded dispatched
+POST {{baseUrl}}/payments/{{paymentId}}/confirm
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "outcome": "success" }
+
+### expect 409 — confirming twice
+POST {{baseUrl}}/payments/{{paymentId}}/confirm
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "outcome": "failure" }
+
+### expect 400 — invalid outcome
+POST {{baseUrl}}/payments/{{paymentId}}/confirm
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "outcome": "maybe" }
+
+### expect 401 — no token
+POST {{baseUrl}}/payments
+Content-Type: application/json
+
+{ "orderId": "{{orderId}}" }
