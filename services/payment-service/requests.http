@@ -90,3 +90,53 @@ POST {{baseUrl}}/payments
 Content-Type: application/json
 
 { "orderId": "{{orderId}}" }
+
+# ══════════════ Webhooks admin (Prompt 4) — admin token ══════════════
+@deliveryId = paste-a-delivery-id
+
+### List subscriptions (the order-service one is seeded from env on start-up)
+GET {{baseUrl}}/payments/webhooks/subscriptions
+Authorization: Bearer {{adminToken}}
+
+### Add a subscription (secret optional; generated and shown once if omitted)
+POST {{baseUrl}}/payments/webhooks/subscriptions
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "url": "http://localhost:4999/webhook-test", "events": ["payment.succeeded"], "description": "Demo subscriber" }
+
+### expect 400 — invalid url and event
+POST {{baseUrl}}/payments/webhooks/subscriptions
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "url": "not a url", "events": ["order.created"] }
+
+### Delivery log (filter: PENDING | DELIVERED | FAILED)
+GET {{baseUrl}}/payments/webhooks/deliveries?page=1&limit=20
+Authorization: Bearer {{adminToken}}
+
+### FAILED deliveries only
+GET {{baseUrl}}/payments/webhooks/deliveries?status=FAILED
+Authorization: Bearer {{adminToken}}
+
+### Retry a FAILED delivery manually
+POST {{baseUrl}}/payments/webhooks/deliveries/{{deliveryId}}/retry
+Authorization: Bearer {{adminToken}}
+
+### expect 400 — invalid id (ParseObjectIdPipe)
+POST {{baseUrl}}/payments/webhooks/deliveries/abc/retry
+Authorization: Bearer {{adminToken}}
+
+### expect 403 — a customer can't see the delivery log
+GET {{baseUrl}}/payments/webhooks/deliveries
+Authorization: Bearer {{token}}
+
+# ── Manual test plan for the real-time feature ──
+# 1. Happy path: checkout -> POST /payments -> confirm success -> deliveries shows DELIVERED, attempts 1,
+#    order (GET /orders/:id on 4020) is PAID with trackingNumber.
+# 2. Retry demo: stop order-service, pay another order -> PENDING, attempts 1,2,3, lastError ECONNREFUSED,
+#    nextRetryAt grows 2s/4s/8s -> start order-service before the 4th attempt -> DELIVERED
+#    (or let it reach FAILED and use the Retry request above).
+# 3. Restart demo: stop payment-service while a delivery is PENDING, start it again -> it resumes.
+# 4. Signature / timestamp / duplicate tests: see order-service/requests.http (npm run sign-webhook).

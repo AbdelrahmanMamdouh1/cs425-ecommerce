@@ -14,7 +14,9 @@ import { NotificationClient } from './clients/notification.client';
 import { ShippingClient } from './clients/shipping.client';
 import { canTransition, OrderStatus, PAID_OR_LATER } from './constants/order-status';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { PaymentWebhookDto } from './dto/payment-webhook.dto';
 import { Order, OrderDocument } from './schemas/order.schema';
+import { ProcessedWebhookEvent } from './schemas/processed-webhook-event.schema';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 export const shortId = (id: string) => String(id).slice(-6).toUpperCase();
@@ -32,6 +34,8 @@ export class OrdersService {
 
   constructor(
     @InjectModel(Order.name) private readonly orderModel: Model<Order>,
+    @InjectModel(ProcessedWebhookEvent.name)
+    private readonly processedEventModel: Model<ProcessedWebhookEvent>,
     private readonly cart: CartClient,
     private readonly inventory: InventoryClient,
     private readonly shipping: ShippingClient,
@@ -134,6 +138,104 @@ export class OrdersService {
       link: `/orders/${saved.id}`,
     });
     return saved;
+  }
+
+  // ───────────── Payment webhook (C10, POST /webhooks/payments) ─────────────
+  // Called only after WebhookSignatureGuard has verified the HMAC signature and timestamp.
+  // Idempotent: a duplicate eventId does nothing, and every step can safely run twice
+  // (C6/C7/C11 are idempotent on the provider side, the status change is skipped if already done).
+  // The event is recorded only AFTER all steps succeeded; if a step throws, we answer 500
+  // and payment-service retries later, repeating only what is still missing.
+  async handlePaymentEvent(event: PaymentWebhookDto): Promise<{ received: true; duplicate?: true }> {
+    if (await this.processedEventModel.exists({ eventId: event.id }).exec()) {
+      return { received: true, duplicate: true };
+    }
+
+    const order = await this.findById(event.data.orderId);
+    if (event.type === 'payment.succeeded') {
+      await this.onPaymentSucceeded(order, event);
+    } else {
+      await this.onPaymentFailed(order, event);
+    }
+
+    try {
+      await this.processedEventModel.create({ eventId: event.id, type: event.type, receivedAt: new Date() });
+    } catch (error) {
+      // 11000 = duplicate key: the same event was processed concurrently. Harmless, everything is idempotent.
+      if ((error as { code?: number }).code !== 11000) throw error;
+    }
+    return { received: true };
+  }
+
+  private async onPaymentSucceeded(order: OrderDocument, event: PaymentWebhookDto): Promise<void> {
+    // 1. PENDING_PAYMENT / PAYMENT_FAILED -> PAID (skipped if already PAID or later).
+    if (!PAID_OR_LATER.includes(order.status)) {
+      order.paymentId = event.data.paymentId;
+      order = await this.transition(order, OrderStatus.PAID, `Payment ${shortId(event.data.paymentId)} received`);
+    } else if (!order.paymentId) {
+      order.paymentId = event.data.paymentId;
+      order = await order.save();
+    }
+
+    // 2. Commit the reserved stock (C6).
+    try {
+      await this.inventory.commit(order.id as string);
+    } catch (error) {
+      // 409 = the reservation was RELEASED (an earlier payment.failed released it).
+      // The customer HAS paid, so the order stays PAID; retrying would never fix this, so we log it
+      // for an admin instead of failing the webhook forever.
+      if (!(error instanceof ConflictException)) throw error;
+      this.logger.error(`Order ${order.id} is paid but its stock reservation was already released: ${error.message}`);
+    }
+
+    // 3. Create the shipment once (C11) and remember the tracking number.
+    if (!order.shipmentId) {
+      const shipment = await this.shipping.createShipment({
+        orderId: order.id as string,
+        userId: order.userId,
+        methodCode: order.shippingMethod,
+        address: {
+          fullName: order.shippingAddress.fullName,
+          line1: order.shippingAddress.line1,
+          city: order.shippingAddress.city,
+          country: order.shippingAddress.country,
+          phone: order.shippingAddress.phone,
+        },
+      });
+      order.shipmentId = shipment.id;
+      order.trackingNumber = shipment.trackingNumber;
+      order = await order.save();
+    }
+
+    // 4. Tell the customer (C12, fire-and-forget).
+    void this.notifications.notify({
+      userId: order.userId,
+      type: 'ORDER_PAID',
+      title: 'Payment received',
+      message: `Your order #${shortId(order.id)} has been paid.${order.trackingNumber ? ` Tracking: ${order.trackingNumber}.` : ''}`,
+      link: `/orders/${order.id}`,
+    });
+  }
+
+  private async onPaymentFailed(order: OrderDocument, event: PaymentWebhookDto): Promise<void> {
+    // A late "failed" event for an order that was meanwhile paid or cancelled changes nothing.
+    if (order.status !== OrderStatus.PENDING_PAYMENT && order.status !== OrderStatus.PAYMENT_FAILED) {
+      this.logger.warn(`Ignoring payment.failed for order ${order.id} in status ${order.status}`);
+      return;
+    }
+    if (order.status === OrderStatus.PENDING_PAYMENT) {
+      const reason = event.data.failureReason ?? 'Payment failed';
+      order = await this.transition(order, OrderStatus.PAYMENT_FAILED, reason);
+    }
+    await this.inventory.release(order.id as string); // C7 (idempotent)
+
+    void this.notifications.notify({
+      userId: order.userId,
+      type: 'ORDER_PAYMENT_FAILED',
+      title: 'Payment failed',
+      message: `The payment for order #${shortId(order.id)} failed: ${event.data.failureReason ?? 'unknown reason'}. You can try again.`,
+      link: `/orders/${order.id}`,
+    });
   }
 
   // ───────────── Queries ─────────────

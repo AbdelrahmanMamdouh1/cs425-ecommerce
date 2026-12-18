@@ -131,3 +131,30 @@ Authorization: Bearer {{token}}
 ### expect 409 — cancelling again (already CANCELLED)
 PATCH {{baseUrl}}/orders/{{orderId}}/cancel
 Authorization: Bearer {{token}}
+
+# ══════════════ Payment webhook receiver C10 (Prompt 4) ══════════════
+# Signed requests expire after 5 minutes, so generate a fresh one with the payment-service script:
+#   cd services/payment-service
+#   npm run sign-webhook -- --order <orderId> --payment <paymentId> --amount <total>
+#   npm run sign-webhook -- --event payment.failed --order <orderId>
+#   npm run sign-webhook -- --bad        (wrong signature -> 401)
+#   npm run sign-webhook -- --old        (timestamp 10 min old -> 401)
+# Paste the printed block below this line. Send the SAME block twice -> {"received":true,"duplicate":true}.
+
+### expect 401 — no signature headers at all
+POST {{baseUrl}}/webhooks/payments
+Content-Type: application/json
+
+{ "id": "9b2e6c1e-6f0a-4d9e-8d1a-0c6a5b1f2e33", "type": "payment.succeeded", "createdAt": "2026-12-21T10:00:00.000Z",
+  "data": { "paymentId": "6665f6a7b8c9d0e1f2a3b4c5", "orderId": "6660aa11bb22cc33dd44ee55", "amount": 619.98, "currency": "EGP", "status": "SUCCEEDED" } }
+
+### expect 401 — forged signature
+POST {{baseUrl}}/webhooks/payments
+Content-Type: application/json
+X-Webhook-Id: 9b2e6c1e-6f0a-4d9e-8d1a-0c6a5b1f2e33
+X-Webhook-Event: payment.succeeded
+X-Webhook-Timestamp: 1766311200
+X-Webhook-Signature: sha256=0000000000000000000000000000000000000000000000000000000000000000
+
+{ "id": "9b2e6c1e-6f0a-4d9e-8d1a-0c6a5b1f2e33", "type": "payment.succeeded", "createdAt": "2026-12-21T10:00:00.000Z",
+  "data": { "paymentId": "6665f6a7b8c9d0e1f2a3b4c5", "orderId": "6660aa11bb22cc33dd44ee55", "amount": 619.98, "currency": "EGP", "status": "SUCCEEDED" } }
