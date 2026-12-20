@@ -1,9 +1,93 @@
 @import "tailwindcss";
 
+/* ── Design tokens (shared, owner Abdelrahman) ─────────────────────────────────────────────
+   --brand is used by every student's pages (bg-[var(--brand)], text-[var(--brand)]), so changing it here
+   restyles the whole shop. The @theme block also creates Tailwind classes: bg-brand-600, text-ink, ... */
 :root {
-  --brand: #1d4e89;
+  --brand: #4f46e5;        /* indigo 600 — buttons, links, accents */
+  --brand-dark: #4338ca;   /* hover state */
+  --brand-soft: #eef2ff;   /* tinted backgrounds */
+  --ink: #0f172a;          /* headings */
 }
 
-body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+@theme {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-900: #312e81;
+  --color-ink: #0f172a;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Defaults go in the "base" layer so any utility class (e.g. text-white on a heading) can still override them.
+   (In Tailwind v4, CSS outside a layer would beat every utility.) */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-slate-50 font-sans text-slate-700 antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply tracking-tight text-ink;
+  }
+
+  /* Visible keyboard focus everywhere (accessibility). */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+}
+
+/* ── Reusable building blocks (use them in any page: className="btn btn-primary") ───────── */
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700;
+  }
+  .btn-outline {
+    @apply border border-slate-300 bg-white text-ink hover:border-slate-400 hover:bg-slate-50;
+  }
+  .btn-ghost {
+    @apply text-slate-600 hover:bg-slate-100 hover:text-ink;
+  }
+  .btn-lg {
+    @apply px-6 py-3 text-base;
+  }
+
+  .card {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
+  }
+
+  .input {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-ink placeholder:text-slate-400
+      focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-ink;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  }
+
+  .section-title {
+    @apply text-2xl font-bold sm:text-3xl;
+  }
+  .eyebrow {
+    @apply text-xs font-semibold tracking-widest text-brand-600 uppercase;
+  }
 }

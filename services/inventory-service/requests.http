@@ -22,3 +22,69 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+
+### ── Stock ──
+@productId = paste-a-product-id-from-catalog
+
+### Current stock (public)
+GET {{baseUrl}}/inventory/{{productId}}
+
+### Set stock (admin) — wakes every waiting long-poll request
+PUT {{baseUrl}}/inventory/{{productId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "quantity": 10, "lowStockThreshold": 5 }
+
+### Low stock → admin notification (LOW_STOCK) is sent once
+PUT {{baseUrl}}/inventory/{{productId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "quantity": 3 }
+
+### Admin list (+ serverTime)
+GET {{baseUrl}}/inventory?lowOnly=false
+Authorization: Bearer {{adminToken}}
+
+### ── Long polling (REAL-TIME) ──
+### Waits up to 25 s. Send it, then run "Set stock" in another tab: this answers immediately.
+GET {{baseUrl}}/inventory/{{productId}}/changes?sinceVersion=999
+
+### Answers immediately when the stored version is newer
+GET {{baseUrl}}/inventory/{{productId}}/changes?sinceVersion=0
+
+### expect 400 (ParseNonNegativeIntPipe)
+GET {{baseUrl}}/inventory/{{productId}}/changes?sinceVersion=-1
+
+### Admin feed: every product changed after "since" (ms timestamp; use serverTime from the list)
+GET {{baseUrl}}/inventory/changes?since=0
+Authorization: Bearer {{adminToken}}
+
+### ── Contract tests C5–C7 (internal) ──
+@orderId = 6660aa11bb22cc33dd44ee55
+
+### C5 reserve → 201
+POST {{baseUrl}}/internal/reservations
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "orderId": "{{orderId}}", "items": [ { "productId": "{{productId}}", "quantity": 2 } ] }
+
+### C5 expect 409 (more than available) — use a NEW orderId
+POST {{baseUrl}}/internal/reservations
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "orderId": "6660aa11bb22cc33dd44ee56", "items": [ { "productId": "{{productId}}", "quantity": 9999 } ] }
+
+### C6 commit → 200 COMMITTED (idempotent)
+POST {{baseUrl}}/internal/reservations/{{orderId}}/commit
+x-internal-api-key: {{internalKey}}
+
+### C7 release → 200 (after commit it stays COMMITTED: nothing to give back)
+POST {{baseUrl}}/internal/reservations/{{orderId}}/release
+x-internal-api-key: {{internalKey}}
+
+### expect 401 (no internal key)
+POST {{baseUrl}}/internal/reservations/{{orderId}}/commit
