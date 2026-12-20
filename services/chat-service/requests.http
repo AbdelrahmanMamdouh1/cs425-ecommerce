@@ -22,3 +22,97 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+# Paste the id of a conversation you created:
+@conversationId = paste-conversation-id
+# With the mock server, this order belongs to MOCK_USER_ID (start the mock with your user id):
+@orderId = 6660aa11bb22cc33dd44ee55
+
+### Help topics (public, used by the ISR page /support)
+GET {{gateway}}/chat/topics
+
+### Open a conversation (customer) → 201; also emits conversation_created to the "agents" room
+POST {{gateway}}/chat/conversations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "topicCode": "SHIPPING",
+  "subject": "Where is my parcel?",
+  "firstMessage": "Hi, it says <b>in transit</b> since Monday."
+}
+
+### Open a conversation about an order (calls order-service C8, stores an order snapshot)
+POST {{gateway}}/chat/conversations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "topicCode": "ORDER_ISSUE",
+  "subject": "Missing item",
+  "orderId": "{{orderId}}",
+  "firstMessage": "One T-shirt is missing from my order."
+}
+
+### expect 404 — order not found (C8 404)
+POST {{gateway}}/chat/conversations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "topicCode": "ORDER_ISSUE", "subject": "Unknown order", "orderId": "000000000000000000000000", "firstMessage": "?" }
+
+### expect 400 — validation (unknown topic, subject too short, message only HTML)
+POST {{gateway}}/chat/conversations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "topicCode": "WEATHER", "subject": "Hi", "firstMessage": "<b></b>" }
+
+### expect 401 — no token
+POST {{gateway}}/chat/conversations
+Content-Type: application/json
+
+{}
+
+### My conversations (customer) / all conversations (admin)
+GET {{gateway}}/chat/conversations
+Authorization: Bearer {{token}}
+
+### Admin: waiting conversations only
+GET {{gateway}}/chat/conversations?status=open
+Authorization: Bearer {{adminToken}}
+
+### One conversation (owner or admin; another customer → 403)
+GET {{gateway}}/chat/conversations/{{conversationId}}
+Authorization: Bearer {{token}}
+
+### expect 404 — unknown conversation
+GET {{gateway}}/chat/conversations/000000000000000000000000
+Authorization: Bearer {{adminToken}}
+
+### Message history (newest 50, oldest first)
+GET {{gateway}}/chat/conversations/{{conversationId}}/messages?limit=50
+Authorization: Bearer {{token}}
+
+### Older messages (pagination)
+GET {{gateway}}/chat/conversations/{{conversationId}}/messages?before=2030-01-01T00:00:00.000Z&limit=10
+Authorization: Bearer {{token}}
+
+### expect 400 — limit out of range
+GET {{gateway}}/chat/conversations/{{conversationId}}/messages?limit=500
+Authorization: Bearer {{token}}
+
+### Admin takes the conversation (REST twin of the agent_join event) → ASSIGNED
+PATCH {{gateway}}/chat/conversations/{{conversationId}}/assign
+Authorization: Bearer {{adminToken}}
+
+### expect 403 — customer cannot assign
+PATCH {{gateway}}/chat/conversations/{{conversationId}}/assign
+Authorization: Bearer {{token}}
+
+### Close (owner or admin) → CLOSED; emits conversation_closed
+PATCH {{gateway}}/chat/conversations/{{conversationId}}/close
+Authorization: Bearer {{token}}
+
+# WebSocket events (join_conversation, send_message, typing, agent_join, close_conversation)
+# cannot be sent from this file: test them with the /support/chat and /admin/support pages
+# (two browsers), or from the browser console — see docs/individual/Retaj_Tamer_Documentation.md.
