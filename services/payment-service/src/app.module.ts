@@ -6,6 +6,8 @@ import { Connection } from 'mongoose';
 import { validateEnv } from './config/env.validation';
 import { idPlugin } from './common/database/id-plugin';
 import { HealthModule } from './health/health.module';
+import { PaymentsModule } from './payments/payments.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
   imports: [
@@ -34,6 +36,8 @@ import { HealthModule } from './health/health.module';
     HealthModule,
 
     // ── STUDENT: import your feature modules below (this is the only change allowed in this file) ──
+    WebhooksModule, // first, so payments/webhooks/... routes are matched before payments/:id
+    PaymentsModule,
   ],
 })
 export class AppModule {}
