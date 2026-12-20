@@ -13,7 +13,9 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "seed": "ts-node src/seed.ts",
+    "seed:prod": "node dist/seed"
   },
   "dependencies": {
     "@nestjs/axios": "^4.0.0",

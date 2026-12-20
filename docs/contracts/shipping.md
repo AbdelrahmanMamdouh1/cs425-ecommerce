@@ -15,6 +15,12 @@ Request { "orderId": "6660aa11...", "userId": "665f1c2a...", "methodCode": "EXPR
 400     validation error / unknown methodCode
 ```
 
+**Address rules (as validated by shipping-service):** `fullName` ≤ 100, `line1` ≤ 200, `city` ≤ 100, `country` ≤ 60 characters;
+`phone` = optional `+` then **8–15 digits only** (`^\+?\d{8,15}$` — no spaces, dashes or brackets).
+The caller must send the phone in this form (e.g. strip spaces/dashes before calling C11); otherwise C11 answers `400`.
+*(Clarification added 20 Dec after finding R-2/T-2 in the project review: checkout currently accepts spaces, so a paid order
+can fail to get a shipment. Reham/Retaj: agree the fix and confirm this paragraph in the PR.)*
+
 ## C13 — `GET /shipping/methods` (public)
 
 ```json

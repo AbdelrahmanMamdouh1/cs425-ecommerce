@@ -20,7 +20,7 @@ export class HealthController {
         const started = Date.now();
         try {
           const res = await fetch(`${targetFor(route)}/health`, { signal: AbortSignal.timeout(70_000) });
-          const body = await res.json().catch(() => ({}));
+          const body = (await res.json().catch(() => ({}))) as { database?: string };
           return { service: route.service, up: res.ok, status: res.status, database: body.database, ms: Date.now() - started };
         } catch (err) {
           return { service: route.service, up: false, error: (err as Error).message, ms: Date.now() - started };
