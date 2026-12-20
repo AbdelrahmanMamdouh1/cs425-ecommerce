@@ -22,3 +22,139 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+
+# ══════════════ Orders: queries (Prompt 1) ══════════════
+@orderId = paste-an-order-id
+
+### Best sellers (public) — used by the ISR /best-sellers page
+GET {{baseUrl}}/orders/stats/top-products?limit=10
+
+### My orders (customer) / all orders (admin)
+GET {{baseUrl}}/orders?page=1&limit=20
+Authorization: Bearer {{token}}
+
+### Filter by status (the custom ParseOrderStatusPipe accepts lowercase)
+GET {{baseUrl}}/orders?status=pending_payment
+Authorization: Bearer {{token}}
+
+### expect 400 — unknown status
+GET {{baseUrl}}/orders?status=LOST
+Authorization: Bearer {{token}}
+
+### expect 401 — no token
+GET {{baseUrl}}/orders
+
+### Order details (owner or admin)
+GET {{baseUrl}}/orders/{{orderId}}
+Authorization: Bearer {{token}}
+
+### expect 404 — unknown order
+GET {{baseUrl}}/orders/000000000000000000000000
+Authorization: Bearer {{token}}
+
+### C8 — internal order summary (used by payment-service)
+GET {{baseUrl}}/internal/orders/{{orderId}}
+x-internal-api-key: {{internalKey}}
+
+### expect 401 — C8 without the internal key
+GET {{baseUrl}}/internal/orders/{{orderId}}
+
+### C9 — shipping-service marks the order SHIPPED (order must be PAID)
+PATCH {{baseUrl}}/internal/orders/{{orderId}}/status
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "status": "SHIPPED", "shipmentId": "6663d4e5f6a7b8c9d0e1f2a3" }
+
+### expect 409 — DELIVERED before SHIPPED (invalid transition)
+PATCH {{baseUrl}}/internal/orders/{{orderId}}/status
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "status": "DELIVERED" }
+
+### expect 400 — C9 only accepts SHIPPED or DELIVERED
+PATCH {{baseUrl}}/internal/orders/{{orderId}}/status
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "status": "PAID" }
+
+# ══════════════ Checkout and cancel (Prompt 2) ══════════════
+# Start the mock server first (cd mocks && npm start) with MOCK_USER_ID = your user id.
+
+### Checkout (happy path) — copy the "id" of the response into @orderId above
+POST {{baseUrl}}/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 3f1c9a52-0d7e-4b5a-9a51-2b0c1d2e3f40
+
+{
+  "shippingMethod": "EXPRESS",
+  "shippingAddress": { "fullName": "Test User", "line1": "12 Nile St", "city": "Cairo", "country": "EG", "phone": "+201000000000" }
+}
+
+### Idempotent repeat — SAME Idempotency-Key -> same order returned, no second order created
+POST {{baseUrl}}/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 3f1c9a52-0d7e-4b5a-9a51-2b0c1d2e3f40
+
+{
+  "shippingMethod": "EXPRESS",
+  "shippingAddress": { "fullName": "Test User", "line1": "12 Nile St", "city": "Cairo", "country": "EG", "phone": "+201000000000" }
+}
+
+### expect 400 — unknown shipping method
+POST {{baseUrl}}/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "shippingMethod": "TELEPORT",
+  "shippingAddress": { "fullName": "Test User", "line1": "12 Nile St", "city": "Cairo", "country": "EG", "phone": "+201000000000" }
+}
+
+### expect 400 — missing address fields
+POST {{baseUrl}}/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "shippingMethod": "STANDARD", "shippingAddress": { "fullName": "X" } }
+
+### expect 400 "Cart is empty" — after a successful checkout the cart is cleared (real cart-service)
+
+### Cancel an unpaid order (owner or admin) -> CANCELLED, stock released
+PATCH {{baseUrl}}/orders/{{orderId}}/cancel
+Authorization: Bearer {{token}}
+
+### expect 409 — cancelling again (already CANCELLED)
+PATCH {{baseUrl}}/orders/{{orderId}}/cancel
+Authorization: Bearer {{token}}
+
+# ══════════════ Payment webhook receiver C10 (Prompt 4) ══════════════
+# Signed requests expire after 5 minutes, so generate a fresh one with the payment-service script:
+#   cd services/payment-service
+#   npm run sign-webhook -- --order <orderId> --payment <paymentId> --amount <total>
+#   npm run sign-webhook -- --event payment.failed --order <orderId>
+#   npm run sign-webhook -- --bad        (wrong signature -> 401)
+#   npm run sign-webhook -- --old        (timestamp 10 min old -> 401)
+# Paste the printed block below this line. Send the SAME block twice -> {"received":true,"duplicate":true}.
+
+### expect 401 — no signature headers at all
+POST {{baseUrl}}/webhooks/payments
+Content-Type: application/json
+
+{ "id": "9b2e6c1e-6f0a-4d9e-8d1a-0c6a5b1f2e33", "type": "payment.succeeded", "createdAt": "2026-12-21T10:00:00.000Z",
+  "data": { "paymentId": "6665f6a7b8c9d0e1f2a3b4c5", "orderId": "6660aa11bb22cc33dd44ee55", "amount": 619.98, "currency": "EGP", "status": "SUCCEEDED" } }
+
+### expect 401 — forged signature
+POST {{baseUrl}}/webhooks/payments
+Content-Type: application/json
+X-Webhook-Id: 9b2e6c1e-6f0a-4d9e-8d1a-0c6a5b1f2e33
+X-Webhook-Event: payment.succeeded
+X-Webhook-Timestamp: 1766311200
+X-Webhook-Signature: sha256=0000000000000000000000000000000000000000000000000000000000000000
+
+{ "id": "9b2e6c1e-6f0a-4d9e-8d1a-0c6a5b1f2e33", "type": "payment.succeeded", "createdAt": "2026-12-21T10:00:00.000Z",
+  "data": { "paymentId": "6665f6a7b8c9d0e1f2a3b4c5", "orderId": "6660aa11bb22cc33dd44ee55", "amount": 619.98, "currency": "EGP", "status": "SUCCEEDED" } }
