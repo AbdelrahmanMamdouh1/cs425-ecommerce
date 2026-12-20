@@ -111,3 +111,10 @@ POST {{gateway}}/internal/products/batch
 Content-Type: application/json
 
 { "ids": [] }
+
+### Admin product list (admin) — every status, for the admin products page. status = all | active | inactive
+GET {{baseUrl}}/products/admin?status=inactive&page=1&limit=20
+Authorization: Bearer {{adminToken}}
+
+### expect 401 without a token
+GET {{baseUrl}}/products/admin
