@@ -18,6 +18,9 @@ import { BagIcon, CartIcon, CloseIcon, HeartIcon, MenuIcon, SearchIcon, UserIcon
 
 const ALL_LINKS: NavLink[] = [...abdelrahman, ...reham, ...retaj, ...ziad, ...zain];
 
+/** Shopping links an admin does not need (the admin manages the shop; customers keep seeing them). */
+const HIDDEN_FOR_ADMIN = new Set(['/products', '/categories', '/wishlist']);
+
 
 export default function Navbar() {
   const router = useRouter();
@@ -59,7 +62,8 @@ export default function Navbar() {
     return () => window.removeEventListener(CART_UPDATED, loadCart);
   }, [loadCart]);
 
-  const links = ALL_LINKS.filter((l) => !l.adminOnly || user?.role === 'admin');
+  const isAdmin = user?.role === 'admin';
+  const links = ALL_LINKS.filter((l) => (isAdmin ? !HIDDEN_FOR_ADMIN.has(l.href) : !l.adminOnly));
   const isActive = (href: string) => pathname === href || (href !== '/' && pathname.startsWith(href + '/'));
 
   function signOut() {
@@ -104,9 +108,11 @@ export default function Navbar() {
             <SearchIcon />
           </Link>
           {user && <NotificationBell />}
-          <Link href="/wishlist" className="btn-ghost hidden rounded-full p-2 sm:inline-flex" aria-label="Wishlist" title="Wishlist">
-            <HeartIcon />
-          </Link>
+          {!isAdmin && (
+            <Link href="/wishlist" className="btn-ghost hidden rounded-full p-2 sm:inline-flex" aria-label="Wishlist" title="Wishlist">
+              <HeartIcon />
+            </Link>
+          )}
           <Link href="/cart" className="btn-ghost relative rounded-full p-2" aria-label={`Cart (${cartCount} items)`} title="Cart">
             <CartIcon />
             {cartCount > 0 && (
@@ -135,7 +141,7 @@ export default function Navbar() {
                   {[
                     { href: '/account', label: 'My account' },
                     { href: '/orders', label: 'My orders' },
-                    { href: '/wishlist', label: 'Wishlist' },
+                    ...(isAdmin ? [] : [{ href: '/wishlist', label: 'Wishlist' }]),
                     { href: '/account/reviews', label: 'My reviews' },
                     { href: '/notifications', label: 'Notifications' },
                     { href: '/support/chat', label: 'Support chat' },
