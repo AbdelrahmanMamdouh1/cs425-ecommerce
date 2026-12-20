@@ -22,3 +22,92 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+
+### ── Categories ──
+### List categories (public)
+GET {{baseUrl}}/categories
+
+### Create category (admin)
+POST {{baseUrl}}/categories
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "Sports", "description": "Sportswear and equipment" }
+
+### expect 409 (duplicate name)
+POST {{baseUrl}}/categories
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "Sports" }
+
+### expect 403 (customer)
+POST {{baseUrl}}/categories
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Toys" }
+
+### ── Products ──
+### Search (public): text, category slug, price range, sort, pagination
+GET {{baseUrl}}/products?search=shirt&category=men&minPrice=100&maxPrice=1000&sort=price_asc&page=1&limit=12
+
+### Newest products
+GET {{baseUrl}}/products
+
+### One product (C1) — paste an id from the list
+@productId = paste-a-product-id
+GET {{baseUrl}}/products/{{productId}}
+
+### expect 400 (ParseObjectIdPipe)
+GET {{baseUrl}}/products/not-an-id
+
+### expect 404
+GET {{baseUrl}}/products/000000000000000000000000
+
+### Create product (admin) — paste a category id
+@categoryId = paste-a-category-id
+POST {{baseUrl}}/products
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "Running Shoes", "description": "Light running shoes.", "price": 1499.99, "categoryId": "{{categoryId}}",
+  "images": ["https://picsum.photos/seed/running-shoes/600"] }
+
+### expect 400 (validation: negative price, bad category id)
+POST {{baseUrl}}/products
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "X", "price": -5, "categoryId": "nope" }
+
+### Update product (admin)
+PATCH {{baseUrl}}/products/{{productId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "price": 199.99 }
+
+### Soft delete (admin) → 204
+DELETE {{baseUrl}}/products/{{productId}}
+Authorization: Bearer {{adminToken}}
+
+### ── Contract tests (internal) ──
+### C2 batch — needs the internal key; unknown ids are skipped
+POST {{baseUrl}}/internal/products/batch
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{ "ids": ["{{productId}}", "000000000000000000000000"] }
+
+### expect 401 (no internal key)
+POST {{baseUrl}}/internal/products/batch
+Content-Type: application/json
+
+{ "ids": [] }
+
+### expect 404 through the gateway (internal routes are hidden)
+POST {{gateway}}/internal/products/batch
+Content-Type: application/json
+
+{ "ids": [] }
