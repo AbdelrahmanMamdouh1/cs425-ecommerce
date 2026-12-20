@@ -22,3 +22,143 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+# After creating a shipment, paste its id and trackingNumber here:
+@shipmentId = paste-shipment-id
+@trackingNo = TRK-20261220-7KQ2ZD
+@orderId = 6660aa11bb22cc33dd44ee55
+
+### C13 — shipping methods (public)
+GET {{baseUrl}}/shipping/methods
+
+### C13 — through the gateway
+GET {{gateway}}/shipping/methods
+
+### C11 — create a shipment (what order-service sends) → 201
+POST {{baseUrl}}/internal/shipments
+Content-Type: application/json
+x-internal-api-key: {{internalKey}}
+
+{
+  "orderId": "{{orderId}}",
+  "userId": "665f1c2a3b4c5d6e7f809102",
+  "methodCode": "EXPRESS",
+  "address": { "fullName": "Test User", "line1": "12 Nile St", "city": "Cairo", "country": "EG", "phone": "+201000000000" }
+}
+
+### C11 — the SAME request again → 200 with the same shipment (idempotent)
+POST {{baseUrl}}/internal/shipments
+Content-Type: application/json
+x-internal-api-key: {{internalKey}}
+
+{
+  "orderId": "{{orderId}}",
+  "userId": "665f1c2a3b4c5d6e7f809102",
+  "methodCode": "EXPRESS",
+  "address": { "fullName": "Test User", "line1": "12 Nile St", "city": "Cairo", "country": "EG", "phone": "+201000000000" }
+}
+
+### expect 400 — unknown methodCode
+POST {{baseUrl}}/internal/shipments
+Content-Type: application/json
+x-internal-api-key: {{internalKey}}
+
+{
+  "orderId": "6660aa11bb22cc33dd44ee99",
+  "userId": "665f1c2a3b4c5d6e7f809102",
+  "methodCode": "TELEPORT",
+  "address": { "fullName": "Test User", "line1": "12 Nile St", "city": "Cairo", "country": "EG", "phone": "+201000000000" }
+}
+
+### expect 400 — validation (bad orderId, bad phone)
+POST {{baseUrl}}/internal/shipments
+Content-Type: application/json
+x-internal-api-key: {{internalKey}}
+
+{
+  "orderId": "not-an-id",
+  "userId": "665f1c2a3b4c5d6e7f809102",
+  "methodCode": "STANDARD",
+  "address": { "fullName": "Test User", "line1": "12 Nile St", "city": "Cairo", "country": "EG", "phone": "abc" }
+}
+
+### expect 401 — missing internal key
+POST {{baseUrl}}/internal/shipments
+Content-Type: application/json
+
+{}
+
+### expect 404 — /internal is blocked by the gateway
+POST {{gateway}}/internal/shipments
+Content-Type: application/json
+x-internal-api-key: {{internalKey}}
+
+{}
+
+### Public tracking (no token, no address in the answer); lowercase also works
+GET {{gateway}}/shipments/track/{{trackingNo}}
+
+### expect 400 — TrackingNumberPipe
+GET {{baseUrl}}/shipments/track/abc
+
+### expect 404 — valid format, unknown number
+GET {{baseUrl}}/shipments/track/TRK-20000101-AAAAAA
+
+### My shipments (customer)
+GET {{gateway}}/shipments/mine
+Authorization: Bearer {{token}}
+
+### expect 401 — no token
+GET {{baseUrl}}/shipments/mine
+
+### All shipments (admin), filter + pagination
+GET {{gateway}}/shipments?status=created&page=1&limit=10
+Authorization: Bearer {{adminToken}}
+
+### expect 403 — customer asks for the admin list
+GET {{gateway}}/shipments
+Authorization: Bearer {{token}}
+
+### One shipment with address (owner or admin; another customer → 403)
+GET {{gateway}}/shipments/{{shipmentId}}
+Authorization: Bearer {{token}}
+
+### expect 404 — unknown id
+GET {{gateway}}/shipments/000000000000000000000000
+Authorization: Bearer {{adminToken}}
+
+### Admin: next status (CREATED → PACKED)
+PATCH {{gateway}}/shipments/{{shipmentId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "status": "packed" }
+
+### Admin: PACKED → IN_TRANSIT (also calls order-service C9 with SHIPPED)
+PATCH {{gateway}}/shipments/{{shipmentId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "status": "in_transit", "note": "Left Cairo hub" }
+
+### expect 409 — skipping a step (e.g. IN_TRANSIT → DELIVERED) or going back
+PATCH {{gateway}}/shipments/{{shipmentId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "status": "DELIVERED" }
+
+### expect 400 — ShipmentStatusPipe (unknown status)
+PATCH {{gateway}}/shipments/{{shipmentId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "status": "lost_in_space" }
+
+### expect 403 — customer cannot change the status
+PATCH {{gateway}}/shipments/{{shipmentId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "out_for_delivery" }
+
+# expect 502: start the mock with MOCK_FAIL=order, then move PACKED → IN_TRANSIT (the status must stay PACKED).
