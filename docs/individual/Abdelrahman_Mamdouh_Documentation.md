@@ -52,6 +52,7 @@ The gateway strips `/api` and blocks every `/internal/...` path. Service-to-serv
 | GET | `/categories` | public | List all categories |
 | POST | `/categories` | admin | Create a category (`{name, description?}`) → 201, 409 on duplicates |
 | GET | `/products?search=&category=&minPrice=&maxPrice=&sort=newest\|price_asc\|price_desc&page=1&limit=12` | public | Search / filter / paginate active products |
+| GET | `/products/admin?status=all\|active\|inactive&search=&page=` | admin | Admin list incl. hidden (soft-deleted) products; `Cache-Control: no-store`. Static route, declared before `/:id` |
 | GET | `/products/:id` | public | One product (C1), inactive products included; 400 bad id, 404 unknown |
 | POST | `/products` | admin | Create a product |
 | PATCH | `/products/:id` | admin | Update any field (incl. `isActive`) |
@@ -152,8 +153,15 @@ The admin dashboard uses the same mechanism with `GET /inventory/changes?since=<
 | `/products` | `app/(abdelrahman)/products/page.tsx` | SSR | Depends on the search/filters in the URL and needs fresh prices → rendered per request; SEO-friendly |
 | `/products/[id]` | `app/(abdelrahman)/products/[id]/page.tsx` | ISR (revalidate 60) | Product details change rarely → static speed, refreshed in the background every 60 s; 12 newest pre-built, others built on first visit. Stock/reviews stream live on top |
 | `/admin/inventory` | `app/(abdelrahman)/admin/inventory/page.tsx` | CSR | Private admin page, needs the token, changes constantly with the live feed → nothing to pre-render |
+| `/admin/products` | `app/(abdelrahman)/admin/products/page.tsx` | CSR | Private admin tool (create / edit / hide / restore products, add categories); needs the token, nothing to pre-render |
+| `/account` | `app/(abdelrahman)/account/page.tsx` | SSR | The logged-in user's own profile + counters (orders, cart, wishlist, unread notifications) → private, per request |
+| `/` (home, shared) | `app/page.tsx` | ISR (revalidate 60) | Real categories + 8 newest products, static speed, refreshed every 60 s without a rebuild |
 
-Components: `components/abdelrahman/` — `LiveStock`, `useInventoryFeed`, `ProductGrid`, `SearchBar`, `AddToCartButton`, `types`, `nav-links`.
+Shared files (owner Abdelrahman): `app/layout.tsx` (header + footer), `app/error.tsx` (error boundary with "Try again"),
+`app/global-error.tsx` (if the root layout fails), `app/loading.tsx` (skeleton while an SSR page renders), `app/not-found.tsx`,
+`components/shared/` (`Navbar` with live cart badge, `Footer`, `AuthForm`, `icons`, `events`), `app/globals.css` (design system).
+
+Components: `components/abdelrahman/` — `LiveStock`, `useInventoryFeed`, `ProductPurchase` (LiveStock + quantity + Add to cart, disabled when out of stock), `ProductGrid`, `ProductCard`, `ProductGallery`, `SearchBar` (filter sidebar), `SortSelect`, `Breadcrumbs`, `AddToCartButton`, `ProductForm`, `CategoryForm`, `types`, `nav-links`.
 
 ## 7. NestJS components
 
@@ -209,14 +217,15 @@ npm test                   # in each service
 cd ../../frontend && npm run dev   # http://localhost:3000/products
 ```
 
-Screenshots (to insert):
+Screenshots (page and health screenshots taken from the running app; the ones still missing are listed in the TODO):
 - ![health catalog](screenshots/abdelrahman/health-catalog.png) ![health inventory](screenshots/abdelrahman/health-inventory.png)
 - ![product search](screenshots/abdelrahman/products-search.png) ![reserve 409](screenshots/abdelrahman/reserve-409.png)
 - ![long polling](screenshots/abdelrahman/long-polling-two-windows.png) ![network pending](screenshots/abdelrahman/long-poll-network.png)
-- ![categories](screenshots/abdelrahman/page-categories.png) ![products](screenshots/abdelrahman/page-products.png) ![product](screenshots/abdelrahman/page-product.png) ![admin inventory](screenshots/abdelrahman/page-admin-inventory.png)
+- ![home](screenshots/abdelrahman/page-home.png) ![categories](screenshots/abdelrahman/page-categories.png) ![products](screenshots/abdelrahman/page-products.png) ![product](screenshots/abdelrahman/page-product.png) ![admin inventory](screenshots/abdelrahman/page-admin-inventory.png)
+- ![admin products](screenshots/abdelrahman/page-admin-products.png) ![account](screenshots/abdelrahman/page-account.png)
 - ![build output](screenshots/abdelrahman/next-build.png) ![atlas](screenshots/abdelrahman/atlas-collections.png)
 
 ## TODO before submission
 - Fill the live URLs in section 9.
-- Take and insert all screenshots above.
+- Take the remaining screenshots by hand: `reserve-409.png` (REST client), `long-polling-two-windows.png` and `long-poll-network.png` (two browser windows + DevTools Network), `next-build.png` (terminal), `atlas-collections.png` (Atlas UI).
 - Integration day: point `CATALOG_SERVICE_URL` / `NOTIFICATION_SERVICE_URL` (inventory) at the real services and re-run the contract tests in both `requests.http` files.
