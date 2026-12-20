@@ -22,3 +22,156 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+
+# Product ids of the mock server / seed data (mocks/data.json):
+@productId = 665e0a1b2c3d4e5f6a7b8c9d
+@otherProductId = 665e0a1b2c3d4e5f6a7b8c9e
+@unknownProductId = 000000000000000000000000
+# Paste the "id" returned by "Create a review" here:
+@reviewId = paste-review-id
+
+### ─── Public reads ───
+
+### Review guidelines (SSG page /review-guidelines)
+GET {{baseUrl}}/reviews/guidelines
+
+### Reviews of a product, newest first
+GET {{baseUrl}}/reviews/product/{{productId}}?page=1&limit=10
+
+### Only 5-star reviews (ParseRatingPipe)
+GET {{baseUrl}}/reviews/product/{{productId}}?rating=5
+
+### Summary: average (1 decimal), count, distribution
+GET {{baseUrl}}/reviews/product/{{productId}}/summary
+
+### Top-rated products (ISR page /top-rated) — names from Catalog batch (C2)
+GET {{baseUrl}}/reviews/top-rated?limit=10&minReviews=1
+
+### Same through the gateway
+GET {{gateway}}/reviews/product/{{productId}}/summary
+
+### ─── Real-time: SSE stream ───
+# REST Client does not keep streams open. In a terminal run (leave it open, a "ping" arrives every 15 s):
+#   curl -N http://localhost:4000/api/reviews/stream/665e0a1b2c3d4e5f6a7b8c9d
+# then send "Create a review" below: the terminal prints "event: review.created".
+GET {{baseUrl}}/reviews/stream/{{productId}}
+
+### ─── Authenticated ───
+
+### Create a review → 201 (userId and userName come from the token)
+POST {{baseUrl}}/reviews
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}",
+  "rating": 5,
+  "title": "Great quality",
+  "comment": "Fabric is soft and the size is exactly as described."
+}
+
+### My reviews (SSR page /account/reviews)
+GET {{baseUrl}}/reviews/mine
+Authorization: Bearer {{token}}
+
+### Delete my review → 204 (author or admin, ReviewOwnerGuard)
+DELETE {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{token}}
+
+### Admin deletes any review → 204
+DELETE {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{adminToken}}
+
+### ─── Requests that SHOULD fail ───
+
+### expect 409 — second review by the same user on the same product (send "Create a review" first)
+POST {{baseUrl}}/reviews
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}",
+  "rating": 3,
+  "title": "Changed my mind",
+  "comment": "Trying to review the same product twice."
+}
+
+### expect 400 — rating 6 (and title too short)
+POST {{baseUrl}}/reviews
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}",
+  "rating": 6,
+  "title": "No",
+  "comment": "The rating is outside 1 to 5."
+}
+
+### expect 400 — userId must not be sent in the body (whitelist)
+POST {{baseUrl}}/reviews
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}",
+  "rating": 4,
+  "title": "Nice",
+  "comment": "Trying to post in someone else's name.",
+  "userId": "665f1c2ab3d4e5f6a7b8c9d0"
+}
+
+### expect 404 — product does not exist in Catalog
+POST {{baseUrl}}/reviews
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{unknownProductId}}",
+  "rating": 4,
+  "title": "Ghost product",
+  "comment": "This product id does not exist."
+}
+
+### expect 401 — no token
+POST {{baseUrl}}/reviews
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}",
+  "rating": 4,
+  "title": "Anonymous",
+  "comment": "Not logged in at all."
+}
+
+### expect 400 — ?rating=7 (ParseRatingPipe)
+GET {{baseUrl}}/reviews/product/{{productId}}?rating=7
+
+### expect 400 — invalid product id (ParseObjectIdPipe)
+GET {{baseUrl}}/reviews/product/abc
+
+### expect 403 — delete another user's review (use a review id written by someone else)
+DELETE {{baseUrl}}/reviews/{{reviewId}}
+Authorization: Bearer {{token}}
+
+### expect 404 — review does not exist
+DELETE {{baseUrl}}/reviews/6662c3d4e5f6a7b8c9d0e1f2
+Authorization: Bearer {{token}}
+
+### ─── Contract tests (C1, C2 called directly on catalog-service, port 4010; the mock uses 4999) ───
+@catalogUrl = http://localhost:4010
+
+### C1 GET /products/:id
+GET {{catalogUrl}}/products/{{productId}}
+
+### C1 expect 404
+GET {{catalogUrl}}/products/{{unknownProductId}}
+
+### C2 POST /internal/products/batch (needs the internal key)
+POST {{catalogUrl}}/internal/products/batch
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{
+  "ids": ["{{productId}}", "{{otherProductId}}", "{{unknownProductId}}"]
+}

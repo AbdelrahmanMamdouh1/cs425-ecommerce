@@ -22,3 +22,121 @@ Content-Type: application/json
 }
 
 ### ── STUDENT: add your requests below ──
+
+# Product ids of the mock server / seed data (mocks/data.json):
+@productId = 665e0a1b2c3d4e5f6a7b8c9d
+@otherProductId = 665e0a1b2c3d4e5f6a7b8c9e
+@inactiveProductId = 665e0a1b2c3d4e5f6a7b8c9f
+@unknownProductId = 000000000000000000000000
+# Your user id = the "sub" of your token (jwt.io); another user's id for the 403 test:
+@myUserId = paste-your-user-id
+@otherUserId = 665f1c2ab3d4e5f6a7b8c9d0
+
+### ─── My wishlist ───
+
+### My wishlist with product details (CSR page /wishlist) — empty list the first time, never 404
+GET {{baseUrl}}/wishlist
+Authorization: Bearer {{token}}
+
+### Add a product → 200 with the updated list
+POST {{baseUrl}}/wishlist/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}"
+}
+
+### Add the SAME product again → still 200 and still 1 copy (idempotent)
+POST {{baseUrl}}/wishlist/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}"
+}
+
+### Add an inactive product (allowed; shown with isActive:false)
+POST {{baseUrl}}/wishlist/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{inactiveProductId}}"
+}
+
+### Is the product in my wishlist? (heart icon)
+GET {{baseUrl}}/wishlist/contains/{{productId}}
+Authorization: Bearer {{token}}
+
+### Remove a product → the updated list
+DELETE {{baseUrl}}/wishlist/items/{{productId}}
+Authorization: Bearer {{token}}
+
+### My wishlist by id (WishlistOwnerGuard: own id → 200)
+GET {{baseUrl}}/wishlist/users/{{myUserId}}
+Authorization: Bearer {{token}}
+
+### Admin reads any user's wishlist → 200
+GET {{baseUrl}}/wishlist/users/{{otherUserId}}
+Authorization: Bearer {{adminToken}}
+
+### Through the gateway
+GET {{gateway}}/wishlist
+Authorization: Bearer {{token}}
+
+### ─── Requests that SHOULD fail ───
+
+### expect 401 — no token
+GET {{baseUrl}}/wishlist
+
+### expect 403 — a customer reads another user's wishlist
+GET {{baseUrl}}/wishlist/users/{{otherUserId}}
+Authorization: Bearer {{token}}
+
+### expect 404 — product does not exist in Catalog
+POST {{baseUrl}}/wishlist/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{unknownProductId}}"
+}
+
+### expect 400 — invalid product id
+POST {{baseUrl}}/wishlist/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "abc"
+}
+
+### expect 404 — remove a product that is not in the wishlist
+DELETE {{baseUrl}}/wishlist/items/{{otherProductId}}
+Authorization: Bearer {{token}}
+
+### expect 400 — invalid id in the URL (ParseObjectIdPipe)
+GET {{baseUrl}}/wishlist/contains/abc
+Authorization: Bearer {{token}}
+
+# Graceful degradation: start the mock with MOCK_FAIL=catalog, then send "My wishlist" above:
+# 200 with "catalogAvailable": false and items without name/price (adding a product gives 502).
+
+### ─── Contract tests (C1, C2 called directly on catalog-service, port 4010; the mock uses 4999) ───
+@catalogUrl = http://localhost:4010
+
+### C1 GET /products/:id
+GET {{catalogUrl}}/products/{{productId}}
+
+### C1 expect 404
+GET {{catalogUrl}}/products/{{unknownProductId}}
+
+### C2 POST /internal/products/batch (needs the internal key)
+POST {{catalogUrl}}/internal/products/batch
+x-internal-api-key: {{internalKey}}
+Content-Type: application/json
+
+{
+  "ids": ["{{productId}}", "{{otherProductId}}", "{{unknownProductId}}"]
+}
