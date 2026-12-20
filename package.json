@@ -13,6 +13,9 @@
     "health": "node scripts/health.mjs",
     "mocks": "npm --prefix mocks start",
     "test:mocks": "npm --prefix mocks test",
-    "db:password": "node scripts/set-db-password.mjs"
+    "db:password": "node scripts/set-db-password.mjs",
+    "seed:catalog": "npm --prefix services/catalog-service run seed && npm --prefix services/inventory-service run seed",
+    "seed:all": "node scripts/seed-all.mjs",
+    "seed": "npm run seed:catalog && npm run seed:all"
   }
 }
