@@ -2,13 +2,26 @@
 // REAL-TIME (long polling) — live stock badge for one product.
 // Loop: ask "changed since version N?" → the server holds the request up to 25 s → on an answer, update the
 // badge and immediately ask again. On a network error wait 3 s and retry. Leaving the page aborts the request.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { API_URL } from '@/lib/api';
 import type { ProductChanges, StockView } from './types';
 
-export default function LiveStock({ productId, initial }: { productId: string; initial?: StockView | null }) {
+interface Props {
+  productId: string;
+  initial?: StockView | null;
+  /** Optional: called with every new stock value (ProductPurchase uses it to disable "Add to cart"). */
+  onStockChange?: (stock: StockView) => void;
+}
+
+export default function LiveStock({ productId, initial, onStockChange }: Props) {
   const [stock, setStock] = useState<StockView | null>(initial ?? null);
   const [online, setOnline] = useState(true);
+  // Keep the latest callback in a ref, so a new function from the parent does not restart the polling loop.
+  const callback = useRef(onStockChange);
+  callback.current = onStockChange;
+  useEffect(() => {
+    if (stock) callback.current?.(stock);
+  }, [stock]);
 
   useEffect(() => {
     const controller = new AbortController();
