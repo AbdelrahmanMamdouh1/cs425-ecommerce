@@ -179,6 +179,12 @@ Demo: pay with "Simulate failure" then "Pay" on `/checkout/pay/<id>`; show `/adm
   Reham documented it herself (doc "TODO"). *Fix (Reham only, no contract change):* do not call `inventory.release` in
   `onPaymentFailed`; instead release in `cancel()` for both `PENDING_PAYMENT` and `PAYMENT_FAILED` (`orders.service.ts:127`).
   Update the related unit test.
+- **MAJOR R-2 / T-2 (found while seeding, 20 Dec)** — phone format differs between checkout and C11. Order's
+  `AddressDto` accepts `^\+?[0-9 ()-]{7,20}$` (spaces, dashes, brackets), shipping's C11 `AddressDto` only
+  `^\+?\d{8,15}$`. A customer who types `+20 101 234 5678` gets an order that becomes **PAID with no shipment**: the
+  webhook handler throws `400` after the PAID transition, and every retry fails the same way (seen live: 15 orders, deliveries
+  `FAILED, HTTP 400, attempts 4`). *Fix (agree one rule in `docs/contracts/shipping.md`):* simplest is Reham normalising
+  the phone before C11 (`phone.replace(/[^\d+]/g, '')`), or using the same regex in both DTOs.
 - **MINOR** — payment `LoggingInterceptor` has no unit test (`test/` mentions only pipe and guards). *Fix:* add a test like Retaj's `custom-blocks.spec.ts`.
 - **MINOR** — `WEBHOOK_MAX_ATTEMPTS=4` (`payment-service/.env.example:19`) gives ~14 s of retries; a sleeping Render
   order-service needs ~60 s to wake. *Fix:* set `WEBHOOK_MAX_ATTEMPTS=7` on Render (2+4+…+64 s ≈ 2 min) — env only.
@@ -303,6 +309,9 @@ Demo: log in, keep any page open, trigger a notification (place an order or `req
 | 2 | MAJOR | Abdelrahman | Run catalog + inventory against Atlas, `npm run seed` (catalog first, then inventory), full browser flow: product → cart → checkout → pay → stock decremented. |
 | 3 | ✅ done | Abdelrahman | *(on the branch: catalog, inventory, pages, WishlistButton, long polling, tests, docs — old items 3–5 and 11)* |
 | 6 | MAJOR | Reham (+Abdelrahman to confirm) | R-1: stop releasing stock on `payment.failed`; release on cancel instead. |
+| 6b | MAJOR | Reham + Retaj | R-2/T-2: same phone rule for checkout and C11 (paid orders with a spaced phone never get a shipment). |
+| 6c | MAJOR | Retaj | No admin page for shipments: `GET /shipments` and `PATCH /shipments/:id/status` have no UI, so parcels can only move forward via `requests.http`. Add `app/(retaj)/admin/shipments` (CSR, admin) + nav link. |
+| 6d | MINOR | Zain | `PATCH /notifications/:id/read` has no UI (only "Mark all read"); mark one as read on click. |
 | 7 | MAJOR | Zain | Z-1: `Cache-Control: no-store` on notification list/unread-count. |
 | 8 | MAJOR | Abdelrahman | `docs/deployment.md`: env var names per service + cross-service values; replace committed `ADMIN_PASSWORD`. |
 | 9 | MAJOR | Everyone | Integration day: point every `*_SERVICE_URL` at real services, run all `### Contract tests`, then full checkout flow. |
