@@ -28,7 +28,7 @@ export default async function AccountPage() {
     count('/notifications/unread-count', (d: { count: number }) => d.count),
   ]);
 
-  const tiles = [
+  const allTiles = [
     { href: '/orders', label: 'My orders', value: orders, icon: BagIcon, text: 'Payments, status and invoices' },
     { href: '/cart', label: 'Cart', value: cart, icon: CartIcon, text: 'Items waiting for checkout' },
     { href: '/wishlist', label: 'Wishlist', value: wishlist, icon: HeartIcon, text: 'Products you saved' },
@@ -37,6 +37,9 @@ export default async function AccountPage() {
     { href: '/track/search', label: 'Track a parcel', value: null, icon: TruckIcon, text: 'Follow a shipment' },
     { href: '/support/chat', label: 'Support chat', value: null, icon: ChatIcon, text: 'Talk to our team' },
   ];
+
+  // An admin manages the shop, so the shopping tile "Wishlist" is not shown to admins.
+  const tiles = me.role === 'admin' ? allTiles.filter((t) => t.href !== '/wishlist') : allTiles;
 
   return (
     <div className="space-y-8">
