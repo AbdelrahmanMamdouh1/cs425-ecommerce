@@ -1,0 +1,280 @@
+# Render Blueprint — deploys the API gateway, auth and all 10 microservices (free plan).
+# Render → New → Blueprint → pick this repo. You will be asked ONLY for the values marked sync: false
+# (each service's MONGODB_URI and the admin password). Never commit those values.
+# Shared secrets (JWT_SECRET, INTERNAL_API_KEY, PAYMENT_WEBHOOK_SECRET) are generated once by Render
+# in the env group cs425-shared, so every service gets the same value.
+# URLs assume Render gives each service the name below (https://<name>.onrender.com). If Render adds a
+# suffix to a name, update the matching *_SERVICE_URL values. The frontend is on Vercel (see docs/deployment.md).
+
+envVarGroups:
+  - name: cs425-shared
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INTERNAL_API_KEY
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+
+services:
+  - type: web
+    name: cs425am-gateway
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: gateway
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: CORS_ORIGIN
+        value: "https://cs425am-shop.vercel.app"
+      - key: AUTH_SERVICE_URL
+        value: "https://cs425am-auth.onrender.com"
+      - key: CATALOG_SERVICE_URL
+        value: "https://cs425am-catalog.onrender.com"
+      - key: INVENTORY_SERVICE_URL
+        value: "https://cs425am-inventory.onrender.com"
+      - key: ORDER_SERVICE_URL
+        value: "https://cs425am-order.onrender.com"
+      - key: PAYMENT_SERVICE_URL
+        value: "https://cs425am-payment.onrender.com"
+      - key: SHIPPING_SERVICE_URL
+        value: "https://cs425am-shipping.onrender.com"
+      - key: CHAT_SERVICE_URL
+        value: "https://cs425am-chat.onrender.com"
+      - key: REVIEW_SERVICE_URL
+        value: "https://cs425am-review.onrender.com"
+      - key: WISHLIST_SERVICE_URL
+        value: "https://cs425am-wishlist.onrender.com"
+      - key: CART_SERVICE_URL
+        value: "https://cs425am-cart.onrender.com"
+      - key: NOTIFICATION_SERVICE_URL
+        value: "https://cs425am-notification.onrender.com"
+
+  - type: web
+    name: cs425am-auth
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/auth-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: "1d"
+      - key: ADMIN_EMAIL
+        value: "admin@cs425shop.test"
+
+  - type: web
+    name: cs425am-catalog
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/catalog-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+
+  - type: web
+    name: cs425am-inventory
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/inventory-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+      - key: CATALOG_SERVICE_URL
+        value: "https://cs425am-catalog.onrender.com"
+      - key: NOTIFICATION_SERVICE_URL
+        value: "https://cs425am-notification.onrender.com"
+      - key: LONG_POLL_TIMEOUT_MS
+        value: "25000"
+
+  - type: web
+    name: cs425am-order
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/order-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+      - key: CART_SERVICE_URL
+        value: "https://cs425am-cart.onrender.com"
+      - key: INVENTORY_SERVICE_URL
+        value: "https://cs425am-inventory.onrender.com"
+      - key: SHIPPING_SERVICE_URL
+        value: "https://cs425am-shipping.onrender.com"
+      - key: NOTIFICATION_SERVICE_URL
+        value: "https://cs425am-notification.onrender.com"
+
+  - type: web
+    name: cs425am-payment
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/payment-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+      - key: ORDER_SERVICE_URL
+        value: "https://cs425am-order.onrender.com"
+      - key: ORDER_WEBHOOK_URL
+        value: "https://cs425am-order.onrender.com/webhooks/payments"
+      - key: WEBHOOK_MAX_ATTEMPTS
+        value: "7"
+
+  - type: web
+    name: cs425am-shipping
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/shipping-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+      - key: ORDER_SERVICE_URL
+        value: "https://cs425am-order.onrender.com"
+      - key: NOTIFICATION_SERVICE_URL
+        value: "https://cs425am-notification.onrender.com"
+
+  - type: web
+    name: cs425am-chat
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/chat-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+      - key: ORDER_SERVICE_URL
+        value: "https://cs425am-order.onrender.com"
+      - key: NOTIFICATION_SERVICE_URL
+        value: "https://cs425am-notification.onrender.com"
+      - key: CORS_ORIGIN
+        value: "https://cs425am-shop.vercel.app"
+
+  - type: web
+    name: cs425am-review
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/review-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+      - key: CATALOG_SERVICE_URL
+        value: "https://cs425am-catalog.onrender.com"
+      - key: SSE_HEARTBEAT_MS
+        value: "15000"
+
+  - type: web
+    name: cs425am-wishlist
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/wishlist-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+      - key: CATALOG_SERVICE_URL
+        value: "https://cs425am-catalog.onrender.com"
+
+  - type: web
+    name: cs425am-cart
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/cart-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
+      - key: CATALOG_SERVICE_URL
+        value: "https://cs425am-catalog.onrender.com"
+
+  - type: web
+    name: cs425am-notification
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: services/notification-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - fromGroup: cs425-shared
+      - key: MONGODB_URI
+        sync: false
