@@ -425,30 +425,44 @@ Every `/internal/*` call sends `x-internal-api-key: <INTERNAL_API_KEY>` and uses
 
 ## 9. Deployment
 
+Everything is deployed and reachable online. Users open **one link**, the website; the website talks only to the API Gateway, and the gateway forwards each request to the right service.
+
 | Component | Platform | Live URL |
 |---|---|---|
-| Shipping Service | Render (free web service, my account) | `https://<TODO>.onrender.com` |
-| Support Chat Service | Render (free web service, my account) | `https://<TODO>.onrender.com` |
-| Frontend | Vercel (team project) | `https://<TODO>.vercel.app` |
-| API Gateway | Render (Abdelrahman) | `https://<TODO>.onrender.com` |
-| Databases | MongoDB Atlas, cluster `cs425-cluster` (`shipping_db`, `chat_db`, login `retaj`) | — |
+| **Shipping Service** (mine) | Render, free web service (Frankfurt) | https://cs425am-shipping.onrender.com — health: https://cs425am-shipping.onrender.com/health |
+| **Support Chat Service** (mine) | Render, free web service (Frankfurt) | https://cs425am-chat.onrender.com — health: https://cs425am-chat.onrender.com/health |
+| Frontend (shared) | Vercel | https://cs425am-shop.vercel.app |
+| API Gateway (shared) | Render | https://cs425am-gateway.onrender.com — all services: https://cs425am-gateway.onrender.com/health/all |
+| Auth Service (shared) | Render | https://cs425am-auth.onrender.com |
+| Databases | MongoDB Atlas, cluster `cs425-cluster` (login `retaj`) | `shipping_db`, `chat_db` |
 
-**Render settings**
+**How it is deployed.** The repository root contains `render.yaml` (a Render *Blueprint*). It creates all services in one step from the `main` branch, and every merge into `main` redeploys automatically (Vercel does the same for the frontend). Settings for my services:
 
 | Setting | Shipping Service | Support Chat Service |
 |---|---|---|
 | Root Directory | `services/shipping-service` | `services/chat-service` |
-| Build Command | `npm ci && npm run build` | `npm ci && npm run build` |
+| Build Command | `npm ci --include=dev && npm run build` | `npm ci --include=dev && npm run build` |
 | Start Command | `npm run start:prod` | `npm run start:prod` |
 | Health Check Path | `/health` | `/health` |
 
-**Environment variable names (values are never committed)**
+`--include=dev` is needed because `NODE_ENV=production` would otherwise skip the Nest CLI that the build uses. `PORT` is not set: Render provides it.
 
-- Shipping: `NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `ORDER_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`
-- Chat: `NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `ORDER_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`, `CORS_ORIGIN` (comma-separated: Vercel URL, `http://localhost:3000`)
-- Frontend (shared): `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `API_URL`
+**Environment variable names** (values are never committed):
 
-Both services read every setting from environment variables, listen on `process.env.PORT`, and expose `GET /health`. Teammate calls time out after 5 s and return a 502 naming the service. The Socket.IO server accepts connections through the gateway (`/socket.io`) and directly (CORS from `CORS_ORIGIN`, transports `websocket` + `polling`).
+- **Shipping Service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `ORDER_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`
+- **Support Chat Service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `ORDER_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`, `CORS_ORIGIN`
+- **Frontend (Vercel)**: `NEXT_PUBLIC_API_URL`, `API_URL`, `NEXT_PUBLIC_WS_URL`
+
+`JWT_SECRET`, `INTERNAL_API_KEY` and `PAYMENT_WEBHOOK_SECRET` are generated once by Render in the shared environment group `cs425-shared`, so every service gets the same value and nobody has to type or share them. `MONGODB_URI` was entered privately in the Render dashboard. The `*_SERVICE_URL` values are the public Render URLs above.
+
+`CORS_ORIGIN` of chat-service = `https://cs425am-shop.vercel.app` (the Vercel site), so the browser may open the Socket.IO connection. The browser connects through the gateway: `https://cs425am-gateway.onrender.com` with path `/socket.io` and namespace `/support`.
+
+> Free Render services sleep after 15 minutes without traffic. Before a demo, open the gateway `/health/all` link and wait about a minute until every service shows `"up"`.
+
+Live health checks (screenshots from the deployed services):
+
+![health-shipping](screenshots/retaj/health-shipping.png)
+![health-chat](screenshots/retaj/health-chat.png)
 
 ---
 
@@ -501,8 +515,7 @@ Screenshots I need to take: each service's `/health` on the **live** URL; 2–3 
 
 ## TODO before submission
 
-- [ ] Get the Atlas password, `JWT_SECRET` and `INTERNAL_API_KEY` from Abdelrahman, run both services against Atlas and check `"database": "up"`.
-- [ ] Test every request in both `requests.http` files against the mock server, then against Reham's and Zain's real services on integration day.
-- [ ] Deploy both services on my Render account; fill in the live URLs in section 9.
-- [ ] Take all screenshots listed in section 10 from the **live** system.
-- [ ] Export this file to PDF for submission.
+- Take the remaining screenshots from the **live** site (they need a logged-in user or a real order): `c11-create.png`, `status-409.png`, `page-track.png` (with a real tracking number), `chat-side-by-side.png`, `ws-frames.png`, `page-admin-support.png`, `build-output.png`, `atlas-collections.png`.
+- **Phone format (with Reham):** C11 accepts only `+` and 8–15 digits; agree with Reham that checkout sends the phone in this form, otherwise a paid order gets no shipment.
+- Optional: an admin page to move a shipment to the next status (today only `PATCH /shipments/:id/status` via `requests.http`).
+- Export this file to PDF for submission.

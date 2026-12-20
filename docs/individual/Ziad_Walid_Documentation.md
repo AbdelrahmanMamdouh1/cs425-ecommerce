@@ -325,36 +325,44 @@ Each service has its **own** `CatalogClient`, because services never share code.
 
 ## 9. Deployment
 
-| What | Platform | Live URL |
+Everything is deployed and reachable online. Users open **one link**, the website; the website talks only to the API Gateway, and the gateway forwards each request to the right service.
+
+| Component | Platform | Live URL |
 |---|---|---|
-| Review & Rating Service | Render (free web service, Node) | `https://<review-service>.onrender.com` (TODO) |
-| Wishlist Service | Render (free web service, Node) | `https://<wishlist-service>.onrender.com` (TODO) |
-| Frontend | Vercel | `https://<frontend>.vercel.app` (TODO) |
-| Databases | MongoDB Atlas, cluster `cs425-cluster` | `review_db`, `wishlist_db` |
+| **Review & Rating Service** (mine) | Render, free web service (Frankfurt) | https://cs425am-review.onrender.com — health: https://cs425am-review.onrender.com/health |
+| **Wishlist Service** (mine) | Render, free web service (Frankfurt) | https://cs425am-wishlist.onrender.com — health: https://cs425am-wishlist.onrender.com/health |
+| Frontend (shared) | Vercel | https://cs425am-shop.vercel.app |
+| API Gateway (shared) | Render | https://cs425am-gateway.onrender.com — all services: https://cs425am-gateway.onrender.com/health/all |
+| Auth Service (shared) | Render | https://cs425am-auth.onrender.com |
+| Databases | MongoDB Atlas, cluster `cs425-cluster` (login `ziad`) | `review_db`, `wishlist_db` |
 
-**Render settings (both services):**
+**How it is deployed.** The repository root contains `render.yaml` (a Render *Blueprint*). It creates all services in one step from the `main` branch, and every merge into `main` redeploys automatically (Vercel does the same for the frontend). Settings for my services:
 
-| Setting | Review | Wishlist |
+| Setting | Review & Rating Service | Wishlist Service |
 |---|---|---|
 | Root Directory | `services/review-service` | `services/wishlist-service` |
 | Build Command | `npm ci --include=dev && npm run build` | `npm ci --include=dev && npm run build` |
 | Start Command | `npm run start:prod` | `npm run start:prod` |
 | Health Check Path | `/health` | `/health` |
 
-`--include=dev` is needed because `NODE_ENV=production` would otherwise skip the Nest CLI that `npm run build` uses. `npm ci` needs a `package-lock.json` in each service folder.
+`--include=dev` is needed because `NODE_ENV=production` would otherwise skip the Nest CLI that the build uses. `PORT` is not set: Render provides it.
 
-**Environment variable NAMES only (never values):**
-- review-service: `NODE_ENV`, `PORT` (set by Render), `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `CATALOG_SERVICE_URL`, `SSE_HEARTBEAT_MS`
-- wishlist-service: `NODE_ENV`, `PORT` (set by Render), `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `CATALOG_SERVICE_URL`
-- gateway (Abdelrahman): `REVIEW_SERVICE_URL`, `WISHLIST_SERVICE_URL` = my two live URLs
+**Environment variable names** (values are never committed):
 
-**SSE on the hosting platform:**
-- The heartbeat (`ping` every 15 s) keeps proxies from closing idle streams.
-- `X-Accel-Buffering: no` is sent by Nest's `@Sse()` and kept by the gateway, so events are not buffered.
-- A free instance sleeps after inactivity; the first request wakes it (up to about a minute).
+- **Review & Rating Service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `CATALOG_SERVICE_URL`, `SSE_HEARTBEAT_MS`
+- **Wishlist Service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `CATALOG_SERVICE_URL`
+- **Frontend (Vercel)**: `NEXT_PUBLIC_API_URL`, `API_URL`, `NEXT_PUBLIC_WS_URL`
 
-![review health](screenshots/ziad/health-review.png)
-![wishlist health](screenshots/ziad/health-wishlist.png)
+`JWT_SECRET`, `INTERNAL_API_KEY` and `PAYMENT_WEBHOOK_SECRET` are generated once by Render in the shared environment group `cs425-shared`, so every service gets the same value and nobody has to type or share them. `MONGODB_URI` was entered privately in the Render dashboard. The `*_SERVICE_URL` values are the public Render URLs above.
+
+**SSE on the hosting platform:** a `ping` every 15 s (`SSE_HEARTBEAT_MS`) keeps proxies from closing idle streams, and the gateway sets `X-Accel-Buffering: no` and `Cache-Control: no-cache` on `text/event-stream` responses, so events are not buffered. A free instance sleeps after 15 minutes; the first request wakes it (about a minute).
+
+> Free Render services sleep after 15 minutes without traffic. Before a demo, open the gateway `/health/all` link and wait about a minute until every service shows `"up"`.
+
+Live health checks (screenshots from the deployed services):
+
+![health-review](screenshots/ziad/health-review.png)
+![health-wishlist](screenshots/ziad/health-wishlist.png)
 
 ---
 
@@ -417,7 +425,5 @@ To test Catalog being down, start the mock with `MOCK_FAIL=catalog`:
 
 ## TODO before submission
 
-- [ ] Deploy both services and fill in the live URLs in section 9. Send them to Abdelrahman for the gateway's `REVIEW_SERVICE_URL` and `WISHLIST_SERVICE_URL`.
-- [ ] Take the screenshots listed in section 10 (with the real services, not the mock) and export this file to PDF.
-- [ ] Ask Abdelrahman to render `<WishlistButton productId={…} />` next to `<LiveReviews />` on the product page (`/products/[id]`, his file). The product page does not exist on `develop` yet, so the live panel can only be tried in the browser once it is there.
-- [ ] Integration day: switch `CATALOG_SERVICE_URL` from the mock to the real catalog-service and re-run the contract tests in both `requests.http` files.
+- Take the remaining screenshots from the **live** site (they need a logged-in user): `sse-two-windows.png`, `post-review-201.png`, `post-review-409.png`, `summary.png`, `wishlist-add.png`, `wishlist-catalog-down.png` (local, with the mock), `sse-curl.png`, `page-wishlist.png`, `page-account-reviews.png`, `frontend-build.png`, `atlas-collections.png`.
+- Export this file to PDF for submission.

@@ -192,16 +192,42 @@ Outgoing calls use a 5 s timeout (`HttpModule.register({timeout:5000})`).
 
 ## 9. Deployment
 
-| Item | URL | Platform |
-|---|---|---|
-| Catalog service | `https://<fill-in>.onrender.com` | Render (free web service) |
-| Inventory service | `https://<fill-in>.onrender.com` | Render |
-| Frontend | `https://<fill-in>.vercel.app` | Vercel |
-| Databases | `catalog_db`, `inventory_db` on cluster `cs425-cluster` | MongoDB Atlas M0 |
+Everything is deployed and reachable online. Users open **one link**, the website; the website talks only to the API Gateway, and the gateway forwards each request to the right service.
 
-Environment variables (names only):
-- catalog: `PORT`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`;
-- inventory: the same, plus `CATALOG_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`, `LONG_POLL_TIMEOUT_MS`.
+| Component | Platform | Live URL |
+|---|---|---|
+| **Catalog service** (mine) | Render, free web service (Frankfurt) | https://cs425am-catalog.onrender.com — health: https://cs425am-catalog.onrender.com/health |
+| **Inventory service** (mine) | Render, free web service (Frankfurt) | https://cs425am-inventory.onrender.com — health: https://cs425am-inventory.onrender.com/health |
+| Frontend (shared) | Vercel | https://cs425am-shop.vercel.app |
+| API Gateway (shared) | Render | https://cs425am-gateway.onrender.com — all services: https://cs425am-gateway.onrender.com/health/all |
+| Auth Service (shared) | Render | https://cs425am-auth.onrender.com |
+| Databases | MongoDB Atlas, cluster `cs425-cluster` (login `abdelrahman`) | `catalog_db`, `inventory_db` |
+
+**How it is deployed.** The repository root contains `render.yaml` (a Render *Blueprint*). It creates all services in one step from the `main` branch, and every merge into `main` redeploys automatically (Vercel does the same for the frontend). Settings for my services:
+
+| Setting | Catalog service | Inventory service |
+|---|---|---|
+| Root Directory | `services/catalog-service` | `services/inventory-service` |
+| Build Command | `npm ci --include=dev && npm run build` | `npm ci --include=dev && npm run build` |
+| Start Command | `npm run start:prod` | `npm run start:prod` |
+| Health Check Path | `/health` | `/health` |
+
+`--include=dev` is needed because `NODE_ENV=production` would otherwise skip the Nest CLI that the build uses. `PORT` is not set: Render provides it.
+
+**Environment variable names** (values are never committed):
+
+- **Catalog service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`
+- **Inventory service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `CATALOG_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`, `LONG_POLL_TIMEOUT_MS`
+- **Frontend (Vercel)**: `NEXT_PUBLIC_API_URL`, `API_URL`, `NEXT_PUBLIC_WS_URL`
+
+`JWT_SECRET`, `INTERNAL_API_KEY` and `PAYMENT_WEBHOOK_SECRET` are generated once by Render in the shared environment group `cs425-shared`, so every service gets the same value and nobody has to type or share them. `MONGODB_URI` was entered privately in the Render dashboard. The `*_SERVICE_URL` values are the public Render URLs above.
+
+> Free Render services sleep after 15 minutes without traffic. Before a demo, open the gateway `/health/all` link and wait about a minute until every service shows `"up"`.
+
+Live health checks (screenshots from the deployed services):
+
+![health-catalog](screenshots/abdelrahman/health-catalog.png)
+![health-inventory](screenshots/abdelrahman/health-inventory.png)
 
 ## 10. Run & test locally
 
@@ -226,6 +252,6 @@ Screenshots (page and health screenshots taken from the running app; the ones st
 - ![build output](screenshots/abdelrahman/next-build.png) ![atlas](screenshots/abdelrahman/atlas-collections.png)
 
 ## TODO before submission
-- Fill the live URLs in section 9.
-- Take the remaining screenshots by hand: `reserve-409.png` (REST client), `long-polling-two-windows.png` and `long-poll-network.png` (two browser windows + DevTools Network), `next-build.png` (terminal), `atlas-collections.png` (Atlas UI).
-- Integration day: point `CATALOG_SERVICE_URL` / `NOTIFICATION_SERVICE_URL` (inventory) at the real services and re-run the contract tests in both `requests.http` files.
+
+- Take the remaining screenshots by hand on the **live** site: `reserve-409.png` (REST client), `long-polling-two-windows.png` and `long-poll-network.png` (two browser windows + DevTools Network), `next-build.png` (terminal), `atlas-collections.png` (Atlas UI).
+- Export this file to PDF for submission.

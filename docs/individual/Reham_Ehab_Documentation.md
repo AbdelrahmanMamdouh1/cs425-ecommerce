@@ -403,29 +403,44 @@ Every `/internal/*` call sends `x-internal-api-key`; all teammate URLs come from
 
 ## 9. Deployment
 
+Everything is deployed and reachable online. Users open **one link**, the website; the website talks only to the API Gateway, and the gateway forwards each request to the right service.
+
 | Component | Platform | Live URL |
 |---|---|---|
-| Order Service | Render (my account), free web service | `https://<order-service>.onrender.com` — *TODO: fill in* |
-| Payment Service | Render (my account), free web service | `https://<payment-service>.onrender.com` — *TODO: fill in* |
-| Frontend | Vercel (Abdelrahman) | *TODO: copy from docs/deployment.md* |
-| API Gateway | Render (Abdelrahman) | *TODO: copy from docs/deployment.md* |
-| Databases | MongoDB Atlas free cluster `cs425-cluster` (`order_db`, `payment_db`) | — |
+| **Order Service** (mine) | Render, free web service (Frankfurt) | https://cs425am-order.onrender.com — health: https://cs425am-order.onrender.com/health |
+| **Payment Service** (mine) | Render, free web service (Frankfurt) | https://cs425am-payment.onrender.com — health: https://cs425am-payment.onrender.com/health |
+| Frontend (shared) | Vercel | https://cs425am-shop.vercel.app |
+| API Gateway (shared) | Render | https://cs425am-gateway.onrender.com — all services: https://cs425am-gateway.onrender.com/health/all |
+| Auth Service (shared) | Render | https://cs425am-auth.onrender.com |
+| Databases | MongoDB Atlas, cluster `cs425-cluster` (login `reham`) | `order_db`, `payment_db` |
 
-Render settings (both services):
+**How it is deployed.** The repository root contains `render.yaml` (a Render *Blueprint*). It creates all services in one step from the `main` branch, and every merge into `main` redeploys automatically (Vercel does the same for the frontend). Settings for my services:
 
-| Setting | order-service | payment-service |
+| Setting | Order Service | Payment Service |
 |---|---|---|
 | Root Directory | `services/order-service` | `services/payment-service` |
-| Build Command | `npm ci && npm run build` | `npm ci && npm run build` |
+| Build Command | `npm ci --include=dev && npm run build` | `npm ci --include=dev && npm run build` |
 | Start Command | `npm run start:prod` | `npm run start:prod` |
 | Health Check Path | `/health` | `/health` |
 
-Environment variable **names** (values are never committed):
+`--include=dev` is needed because `NODE_ENV=production` would otherwise skip the Nest CLI that the build uses. `PORT` is not set: Render provides it.
 
-- **order-service**: `NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `CART_SERVICE_URL`, `INVENTORY_SERVICE_URL`, `SHIPPING_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`, `PAYMENT_WEBHOOK_SECRET`
-- **payment-service**: `NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `ORDER_SERVICE_URL`, `ORDER_WEBHOOK_URL`, `PAYMENT_WEBHOOK_SECRET`, `WEBHOOK_MAX_ATTEMPTS`
+**Environment variable names** (values are never committed):
 
-`ORDER_WEBHOOK_URL` = the **public** order-service URL + `/webhooks/payments`; `PAYMENT_WEBHOOK_SECRET` must be identical in both services.
+- **Order Service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `CART_SERVICE_URL`, `INVENTORY_SERVICE_URL`, `SHIPPING_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`, `PAYMENT_WEBHOOK_SECRET`
+- **Payment Service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `ORDER_SERVICE_URL`, `ORDER_WEBHOOK_URL`, `PAYMENT_WEBHOOK_SECRET`, `WEBHOOK_MAX_ATTEMPTS`
+- **Frontend (Vercel)**: `NEXT_PUBLIC_API_URL`, `API_URL`, `NEXT_PUBLIC_WS_URL`
+
+`JWT_SECRET`, `INTERNAL_API_KEY` and `PAYMENT_WEBHOOK_SECRET` are generated once by Render in the shared environment group `cs425-shared`, so every service gets the same value and nobody has to type or share them. `MONGODB_URI` was entered privately in the Render dashboard. The `*_SERVICE_URL` values are the public Render URLs above.
+
+`ORDER_WEBHOOK_URL` is the **public** order-service URL + `/webhooks/payments` = `https://cs425am-order.onrender.com/webhooks/payments`. `PAYMENT_WEBHOOK_SECRET` is generated once by Render in the shared environment group, so it is identical in both services. `WEBHOOK_MAX_ATTEMPTS` = 7 on Render (code default 4), so a sleeping order-service has time to wake up.
+
+> Free Render services sleep after 15 minutes without traffic. Before a demo, open the gateway `/health/all` link and wait about a minute until every service shows `"up"`.
+
+Live health checks (screenshots from the deployed services):
+
+![health-order](screenshots/reham/health-order.png)
+![health-payment](screenshots/reham/health-payment.png)
 
 ## 10. Run & test locally
 
@@ -478,7 +493,9 @@ Screenshots to take (put them in `docs/individual/screenshots/reham/`):
 
 ## TODO before submission
 
-- Fill in the live URLs (section 9) after deploying both services on my Render account, and take the screenshots above from the live system.
-- Run the full flow on integration day with the real Cart, Inventory, Shipping and Notification services (it has been tested with unit tests; the mock server and real services still have to be run together).
-- **Known limitation to agree with Abdelrahman (Inventory):** after `payment.failed` my service releases the stock (C7). If the customer then pays successfully, C6 commit answers `409` because the reservation is RELEASED, and C5 returns the existing (released) reservation instead of reserving again. My receiver keeps the order PAID and logs the problem, but the stock is not decremented. Options: Inventory allows re-reserving a RELEASED reservation in C5, or Order does not release stock on `payment.failed` (only on cancel).
+- Take the remaining screenshots from the **live** site (they need a logged-in user): `checkout.png`, `pay.png`, `order-paid.png`, `orders.png`, `webhooks-delivered.png`, `webhooks-retry.png`, `best-sellers.png` (after at least one paid order), `build.png`, `atlas.png`.
+- Run the full checkout on the live site once (cart → checkout → pay → PAID → shipment → notification) and keep the screenshots.
+- **Known limitation to agree with Abdelrahman (Inventory):** after `payment.failed` my service releases the stock (C7). If the customer then pays successfully, C6 commit answers `409` because the reservation is RELEASED. My receiver keeps the order PAID and logs the problem, but the stock is not decremented. Fix options: Order releases stock only on cancel, or Inventory allows re-reserving a RELEASED reservation.
+- **Phone format (with Retaj):** shipping (C11) accepts only `+` and 8–15 digits; checkout must send the phone in that form (strip spaces/dashes), otherwise a paid order gets no shipment.
 - The `IdempotencyInterceptor` cache is in memory (one instance); in production it would live in Redis or MongoDB with a TTL.
+- Export this file to PDF for submission.

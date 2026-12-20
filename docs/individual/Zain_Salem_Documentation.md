@@ -229,23 +229,42 @@ The ready-to-send note for teammates is in `docs/individual/Zain_Salem_Integrati
 
 ## 9. Deployment
 
+Everything is deployed and reachable online. Users open **one link**, the website; the website talks only to the API Gateway, and the gateway forwards each request to the right service.
+
 | Component | Platform | Live URL |
 |---|---|---|
-| Cart Service | Render (free web service, my account) | `https://<TODO>.onrender.com` (health: `/health`) |
-| Notification Service | Render (free web service, my account) | `https://<TODO>.onrender.com` (health: `/health`) |
-| Frontend | Vercel (Abdelrahman) | `https://<TODO>.vercel.app` |
-| Gateway | Render (Abdelrahman) | `https://<TODO>.onrender.com/api` |
-| Databases | MongoDB Atlas, cluster `cs425-cluster` (`cart_db`, `notification_db`, login `zain`) | — |
+| **Cart Service** (mine) | Render, free web service (Frankfurt) | https://cs425am-cart.onrender.com — health: https://cs425am-cart.onrender.com/health |
+| **Notification Service** (mine) | Render, free web service (Frankfurt) | https://cs425am-notification.onrender.com — health: https://cs425am-notification.onrender.com/health |
+| Frontend (shared) | Vercel | https://cs425am-shop.vercel.app |
+| API Gateway (shared) | Render | https://cs425am-gateway.onrender.com — all services: https://cs425am-gateway.onrender.com/health/all |
+| Auth Service (shared) | Render | https://cs425am-auth.onrender.com |
+| Databases | MongoDB Atlas, cluster `cs425-cluster` (login `zain`) | `cart_db`, `notification_db` |
 
-Render settings (both services):
+**How it is deployed.** The repository root contains `render.yaml` (a Render *Blueprint*). It creates all services in one step from the `main` branch, and every merge into `main` redeploys automatically (Vercel does the same for the frontend). Settings for my services:
 
 | Setting | Cart Service | Notification Service |
 |---|---|---|
 | Root Directory | `services/cart-service` | `services/notification-service` |
-| Build Command | `npm ci && npm run build` | `npm ci && npm run build` |
+| Build Command | `npm ci --include=dev && npm run build` | `npm ci --include=dev && npm run build` |
 | Start Command | `npm run start:prod` | `npm run start:prod` |
 | Health Check Path | `/health` | `/health` |
-| Environment variables (names only) | `NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `CATALOG_SERVICE_URL` | `NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY` |
+
+`--include=dev` is needed because `NODE_ENV=production` would otherwise skip the Nest CLI that the build uses. `PORT` is not set: Render provides it.
+
+**Environment variable names** (values are never committed):
+
+- **Cart Service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `CATALOG_SERVICE_URL`
+- **Notification Service**: `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`
+- **Frontend (Vercel)**: `NEXT_PUBLIC_API_URL`, `API_URL`, `NEXT_PUBLIC_WS_URL`
+
+`JWT_SECRET`, `INTERNAL_API_KEY` and `PAYMENT_WEBHOOK_SECRET` are generated once by Render in the shared environment group `cs425-shared`, so every service gets the same value and nobody has to type or share them. `MONGODB_URI` was entered privately in the Render dashboard. The `*_SERVICE_URL` values are the public Render URLs above.
+
+> Free Render services sleep after 15 minutes without traffic. Before a demo, open the gateway `/health/all` link and wait about a minute until every service shows `"up"`.
+
+Live health checks (screenshots from the deployed services):
+
+![health-cart](screenshots/zain/health-cart.png)
+![health-notification](screenshots/zain/health-notification.png)
 
 ## 10. Run & test locally
 
@@ -275,7 +294,8 @@ Screenshots:
 Screenshots to take: both `/health` pages on the live URLs (`"database":"up"`), 2–3 endpoint calls per service, the Network tab showing `unread-count` every 10 s, the toast with two windows side by side, each of the 4 pages, the `npm run build` route table, and the collections in Atlas.
 
 ## TODO before submission
-- Deploy both services on Render and fill in the live URLs in section 9.
-- Take the screenshots listed above and put them in `docs/individual/screenshots/zain/`.
-- On integration day, switch `CATALOG_SERVICE_URL` from the mock to the real Catalog service, and confirm with Reham that C3/C4 work from the Order service.
-- Export this file to PDF.
+
+- Take the remaining screenshots from the **live** site (they need a logged-in user): `polling-network.png`, `bell-toast.png`, `cart-endpoints.png`, `notification-endpoints.png`, `page-cart.png`, `page-notifications.png`, `frontend-build.png`, `atlas-collections.png`.
+- Add `Cache-Control: no-store` to `GET /notifications` and `GET /notifications/unread-count` (review item Z-1).
+- Set your real GitHub email in Git (`git config --global user.email ...`) so new commits count for your account.
+- Export this file to PDF for submission.
