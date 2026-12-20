@@ -6,6 +6,8 @@ import { Connection } from 'mongoose';
 import { validateEnv } from './config/env.validation';
 import { idPlugin } from './common/database/id-plugin';
 import { HealthModule } from './health/health.module';
+import { CategoriesModule } from './categories/categories.module';
+import { ProductsModule } from './products/products.module';
 
 @Module({
   imports: [
@@ -34,6 +36,8 @@ import { HealthModule } from './health/health.module';
     HealthModule,
 
     // ── STUDENT: import your feature modules below (this is the only change allowed in this file) ──
+    CategoriesModule,
+    ProductsModule,
   ],
 })
 export class AppModule {}
