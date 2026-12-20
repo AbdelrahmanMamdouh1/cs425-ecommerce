@@ -4,6 +4,7 @@ import { FilterQuery, Model, SortOrder, Types } from 'mongoose';
 import { CategoriesService } from '../categories/categories.service';
 import { slugify } from '../shared-in-service/utils/slugify';
 import { CreateProductDto } from './dto/create-product.dto';
+import { ProductStatusFilter } from './dto/admin-query-products.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { Product, ProductDocument } from './schemas/product.schema';
@@ -23,9 +24,13 @@ export class ProductsService {
     private readonly categories: CategoriesService,
   ) {}
 
-  /** Public search: only active products; text search, category slug, price range, sort, pagination. */
-  async findAll(query: QueryProductsDto) {
-    const filter: FilterQuery<ProductDocument> = { isActive: true };
+  /**
+   * Search: text, category slug, price range, sort, pagination.
+   * Public callers always get active products only; the admin list (GET /products/admin) passes "all" or "inactive".
+   */
+  async findAll(query: QueryProductsDto, status: ProductStatusFilter = 'active') {
+    const filter: FilterQuery<ProductDocument> = {};
+    if (status !== 'all') filter.isActive = status === 'active';
 
     if (query.search?.trim()) {
       filter.$text = { $search: query.search.trim() };
@@ -114,17 +119,29 @@ export class ProductsService {
     }));
   }
 
-  /** Used by the seed script: creates the product once (matched by slug). */
-  async upsertForSeed(data: { name: string; description: string; price: number; categoryId: Types.ObjectId; images: string[] }) {
-    const slug = slugify(data.name);
-    return this.products.findOneAndUpdate(
-      { slug },
-      { $setOnInsert: { ...data, slug, isActive: true } },
-      { upsert: true, new: true },
-    );
+  /**
+   * Used by the seed script. Finds the demo product by its slug — or by the slug of its old name ("formerly"), so a
+   * renamed demo product keeps its id (stock, reviews, orders stay linked) — and refreshes it; otherwise creates it.
+   */
+  async upsertForSeed(data: {
+    name: string;
+    description: string;
+    price: number;
+    categoryId: Types.ObjectId;
+    images: string[];
+    formerly?: string;
+  }) {
+    const { formerly, ...fields } = data;
+    const slug = slugify(fields.name);
+    const slugs = formerly ? [slug, slugify(formerly)] : [slug];
+    const existing = await this.products.findOne({ slug: { $in: slugs } });
+    if (existing) {
+      existing.set({ ...fields, slug });
+      return existing.save();
+    }
+    return this.products.create({ ...fields, slug, isActive: true });
   }
 
-  /** "Blue T-Shirt" → "blue-t-shirt", or "blue-t-shirt-2", "-3"… if taken (max 20 tries). */
   async uniqueSlug(name: string, excludeId?: Types.ObjectId): Promise<string> {
     const base = slugify(name);
     for (let i = 1; i <= 20; i++) {

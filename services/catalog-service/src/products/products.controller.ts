@@ -1,9 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Res, UseGuards, UseInterceptors } from '@nestjs/common';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../common/auth/jwt-auth.guard';
 import { Roles } from '../shared-in-service/guards/roles.decorator';
 import { RolesGuard } from '../shared-in-service/guards/roles.guard';
 import { CacheControlInterceptor } from '../shared-in-service/interceptors/cache-control.interceptor';
 import { ParseObjectIdPipe } from '../shared-in-service/pipes/parse-object-id.pipe';
+import { AdminQueryProductsDto } from './dto/admin-query-products.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -18,6 +20,18 @@ export class ProductsController {
   @Get()
   findAll(@Query() query: QueryProductsDto) {
     return this.products.findAll(query);
+  }
+
+  /**
+   * GET /products/admin?status=all|active|inactive&search=&page= — admin only (the admin products page).
+   * Static route: declared BEFORE /:id. "no-store": private data must not be cached by browsers or proxies.
+   */
+  @Get('admin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  findAllForAdmin(@Query() query: AdminQueryProductsDto, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.products.findAll(query, query.status);
   }
 
   /** GET /products/:id — public details (ISR page, contract C1). */

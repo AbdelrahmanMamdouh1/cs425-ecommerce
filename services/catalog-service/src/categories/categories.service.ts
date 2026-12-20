@@ -35,7 +35,7 @@ export class CategoriesService {
     const slug = slugify(name);
     return this.categories.findOneAndUpdate(
       { slug },
-      { $setOnInsert: { name, slug, description } },
+      { $set: { description }, $setOnInsert: { name, slug } }, // seed keeps the description up to date
       { upsert: true, new: true },
     );
   }

@@ -12,7 +12,8 @@ export class CacheControlInterceptor implements NestInterceptor {
     const response = context.switchToHttp().getResponse();
     return next.handle().pipe(
       tap(() => {
-        if (request.method === 'GET' && !response.headersSent) {
+        // Skip when the handler already chose a policy (e.g. the admin list sets "no-store").
+        if (request.method === 'GET' && !response.headersSent && !response.getHeader('Cache-Control')) {
           response.setHeader('Cache-Control', 'public, max-age=30');
         }
       }),
