@@ -20,5 +20,7 @@ Filled in by Abdelrahman during deployment. Every student copies their rows into
 | MongoDB | shared | MongoDB Atlas (free cluster) | (never commit the URI) | |
 
 Render settings for every service: Root Directory `services/<name>-service` (gateway: `gateway`), Build Command
-`npm ci && npm run build`, Start Command `npm run start:prod`, Health Check Path `/health`, instance type Free.
+`npm ci --include=dev && npm run build` (the Nest CLI is a devDependency; with `NODE_ENV=production` a plain `npm ci`
+skips it and the build fails), Start Command `npm run start:prod`, Health Check Path `/health`, instance type Free,
+environment variable `NODE_VERSION=22`. Do not set `PORT` (Render sets it).
 Before a demo open `<gateway>/health/all` and wait until every service is up (cold start ≈ 1 minute each).
